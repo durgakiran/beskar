@@ -45,6 +45,7 @@ import { BoxTool } from './tools/BoxTool.js';
 import type { ShapeUtil, BindingUtil } from './shapes/ShapeUtil.js';
 import type { ArrowheadStyle, ArrowRouteStyle, ArrowShape } from './shapes/ArrowUtil.js';
 import type { FreehandPoint, FreehandShape } from './shapes/FreehandUtil.js';
+import { isRasterAnnotationSurface } from './shapes/RasterImageUtil.js';
 import { buildAIContext, type AIContextSnapshot } from './ai-context.js';
 import { getWorldBounds, SmartRouterCache, type SmartRouteResolution, type SmartRoutingSnapshot } from './smart-router.js';
 import type { GlideShape, GlideBinding, GlidePage, GlideAsset, ShapeId, BindingId, PageId, Vec2, Box2d, AnyRecord } from './types.js';
@@ -741,7 +742,8 @@ export class GlideEditor {
     if (!shape) return false;
     if (shape.isLocked) return true;
     if (String(shape.parentId).startsWith('page:')) return false;
-    return this.getAncestors(id).some(parent => parent.isLocked);
+    return this.getAncestors(id).some(parent => parent.isLocked
+      && !(shape.type === 'freehand' && shape.parentId === parent.id && isRasterAnnotationSurface(parent)));
   }
 
   isShapeEffectivelyHidden(id: ShapeId): boolean {

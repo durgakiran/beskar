@@ -97,6 +97,25 @@ interface AssetDestination {
   storeRevision: number;
 }
 
+function getAssetImportPlacement(
+  asset: GlideAsset,
+  request: GlideboardAssetImportRequest,
+  { viewport }: AssetDestination,
+): { x: number; y: number; w: number; h: number } {
+  const sourceWidth = asset.props['width'] as number;
+  const sourceHeight = asset.props['height'] as number;
+  const maximumWidth = Math.min(asset.type === 'raster-image' ? 480 : 320, Math.max(1, viewport.w - 48));
+  const maximumHeight = Math.max(1, viewport.h - 48);
+  const scale = Math.min(1, maximumWidth / sourceWidth, maximumHeight / sourceHeight);
+  const w = sourceWidth * scale;
+  const h = sourceHeight * scale;
+  const origin = request.point ?? {
+    x: viewport.x + (viewport.w - w) / 2,
+    y: viewport.y + (viewport.h - h) / 2,
+  };
+  return { x: origin.x, y: origin.y, w, h };
+}
+
 interface PendingAssetOperation {
   result: Promise<unknown>;
   cancel: () => void;
@@ -466,7 +485,7 @@ export class GlideboardController {
     const entry = this.assetImportEntries.get(jobId);
     if (!entry || !['queued', 'uploading', 'finalizing'].includes(entry.job.status)) return false;
     entry.controller?.abort();
-    this.updateAssetImportJob(entry, { status: 'cancelled', progress: entry.job.progress });
+    this.updateAssetImportJob(entry, { status: 'cancelled', preview: undefined });
     return true;
   }
 
@@ -732,6 +751,7 @@ export class GlideboardController {
 
     try {
       let asset: GlideAsset;
+      let placement: ReturnType<typeof getAssetImportPlacement> | undefined;
       let persistence: GlideboardAssetPersistence | undefined;
       const commitBeforeDocument = this.assetStorage?.commitOrder === 'before-document';
       let storageCommitted = false;
@@ -751,6 +771,15 @@ export class GlideboardController {
         const prepared = await prepareRasterAsset(request.bytes, request.declaredMimeType);
         this.assertAssetImportActive(entry, attempt, controller);
         asset = prepared.asset;
+        if (!entry.replaceShapeId) {
+          placement = getAssetImportPlacement(asset, request, entry.destination);
+          this.updateAssetImportJob(entry, { preview: Object.freeze({
+            ...placement,
+            pageId: entry.destination.pageId,
+            sourceWidth: asset.props['width'] as number,
+            sourceHeight: asset.props['height'] as number,
+          }) });
+        }
         persistence = await this.assetStorage.prepare(
           prepared.asset,
           controller.signal,
@@ -804,10 +833,10 @@ export class GlideboardController {
       try {
         shapeId = entry.replaceShapeId
           ? this.commitAssetReplacement(entry.replaceShapeId, asset, entry.expectedAssetId)
-          : this.commitAssetImport(asset, request, entry.destination);
+          : this.commitAssetImport(asset, request, entry.destination, placement);
         if (persistence && !commitBeforeDocument) {
           try {
-            this.updateAssetImportJob(entry, { status: 'finalizing' });
+            this.updateAssetImportJob(entry, { status: 'finalizing', preview: undefined });
             await persistence.commit(controller.signal);
             this.assertAssetImportActive(entry, attempt, controller);
           } catch (error) {
@@ -852,7 +881,7 @@ export class GlideboardController {
         throw error;
       }
       if (!shapeId) throw new Error('Glideboard: asset mutation did not return a shape id.');
-      this.updateAssetImportJob(entry, { status: 'complete', progress: 1, shapeId });
+      this.updateAssetImportJob(entry, { status: 'complete', progress: 1, shapeId, preview: undefined });
       delete entry.request;
       return shapeId;
     } catch (error) {
@@ -860,7 +889,7 @@ export class GlideboardController {
         if (entry.job.attempt === attempt) {
           this.updateAssetImportJob(entry, {
             status: 'error',
-            progress: entry.job.progress,
+            preview: undefined,
             error: categorizeAssetError(error),
           });
         }
@@ -871,14 +900,14 @@ export class GlideboardController {
           entry.job.attempt === attempt
           && (entry.job.status as GlideboardAssetImportJob['status']) !== 'cancelled'
         ) {
-          this.updateAssetImportJob(entry, { status: 'cancelled', progress: entry.job.progress });
+          this.updateAssetImportJob(entry, { status: 'cancelled', preview: undefined });
         }
         throw isAbortError(error) ? error : createAbortError();
       }
       if (entry.job.attempt === attempt) {
         this.updateAssetImportJob(entry, {
           status: 'error',
-          progress: entry.job.progress,
+          preview: undefined,
           error: categorizeAssetError(error),
         });
       }
@@ -902,34 +931,28 @@ export class GlideboardController {
     this.assertAssetDestination(entry.destination, controller.signal);
   }
 
-  private commitAssetImport(asset: GlideAsset, request: GlideboardAssetImportRequest, destination: AssetDestination): ShapeId {
-    const viewport = destination.viewport;
+  private commitAssetImport(
+    asset: GlideAsset,
+    request: GlideboardAssetImportRequest,
+    destination: AssetDestination,
+    { x, y, w, h } = getAssetImportPlacement(asset, request, destination),
+  ): ShapeId {
     const selectImported = this.canSelectImportedAsset(destination);
-    const sourceWidth = asset.props['width'] as number;
-    const sourceHeight = asset.props['height'] as number;
-    const maximumWidth = Math.min(asset.type === 'raster-image' ? 480 : 320, Math.max(1, viewport.w - 48));
-    const maximumHeight = Math.max(1, viewport.h - 48);
-    const scale = Math.min(1, maximumWidth / sourceWidth, maximumHeight / sourceHeight);
-    const width = sourceWidth * scale;
-    const height = sourceHeight * scale;
-    const origin = request.point ?? {
-      x: viewport.x + (viewport.w - width) / 2,
-      y: viewport.y + (viewport.h - height) / 2,
-    };
     const sourceShapeId = this.editor.createShapeId(String(asset.type));
     const shapeRecord = {
       id: sourceShapeId,
       kind: 'shape',
       type: asset.type,
       schemaVersion: 0,
-      x: origin.x,
-      y: origin.y,
+      x,
+      y,
       rotation: 0,
       parentId: destination.pageId,
-      isLocked: false,
+      isLocked: request.locked ?? false,
       isHidden: false,
       index: this.editor.generateIndexAbove(destination.pageId),
-      props: { w: width, h: height, assetId: asset.id },
+      props: { w, h, assetId: asset.id, ...(request.kind === 'raster' && request.annotationSurface
+        ? { annotationSurface: true } : {}) },
       meta: {},
     };
     const assetExists = this.editor.store.get(asset.id) !== undefined;

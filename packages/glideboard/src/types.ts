@@ -192,7 +192,10 @@ export interface GlideboardAssetImportError {
   readonly retryable: boolean;
 }
 
-export type GlideboardAssetImportRequest = { readonly preserveTool?: boolean } & (
+export type GlideboardAssetImportRequest = {
+  readonly preserveTool?: boolean;
+  readonly locked?: boolean;
+} & (
   | {
     readonly kind: 'svg';
     readonly source: string;
@@ -207,6 +210,7 @@ export type GlideboardAssetImportRequest = { readonly preserveTool?: boolean } &
     readonly name?: string;
     readonly point?: Vec2;
     readonly correlationToken?: string;
+    readonly annotationSurface?: boolean;
   });
 
 export interface GlideboardAssetImportJob {
@@ -218,6 +222,16 @@ export interface GlideboardAssetImportJob {
   /** Normalized upload progress in the inclusive range 0..1. */
   readonly progress: number;
   readonly attempt: number;
+  /** Temporary canvas placement for a new raster image while it is being uploaded. */
+  readonly preview?: Readonly<{
+    pageId: PageId;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    sourceWidth: number;
+    sourceHeight: number;
+  }>;
   readonly shapeId?: ShapeId;
   readonly error?: GlideboardAssetImportError;
 }
@@ -387,6 +401,8 @@ export interface GlideboardHandle {
   /** Sanitize and import untrusted SVG data; raw XML is never stored. */
   importSvg(source: string): Promise<ShapeId>;
   importRaster(bytes: Uint8Array, declaredMimeType?: string): Promise<ShapeId>;
+  queueAssetImport(request: GlideboardAssetImportRequest): GlideboardAssetImportTask;
+  cancelAssetImport(jobId: string): boolean;
 	replaceAsset(shapeId: ShapeId, request: GlideboardAssetImportRequest): Promise<ShapeId>;
 	downloadAsset(recordId: string, signal?: AbortSignal, context?: AssetResolutionContext): Promise<GlideboardAssetDownload>;
 	clearAssetImportHistory(): void;
