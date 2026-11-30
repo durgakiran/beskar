@@ -15,6 +15,8 @@ docker build -f docker/app/launchsite/Dockerfile -t teddox-landing .
 docker run --rm -p 3001:3001 teddox-landing
 ```
 
-Sign-in and signup link to the app’s `/auth/login` and `/auth/register` routes. The product demos use local WebM videos and WebP posters. Playback runs for one visible demo at a time and respects the visitor’s reduced-motion preference.
+The page introduces two products with separate entry points. Teddox links to registration and sign-in for the team workspace at `app.teddox.com`. Rabbit Board opens the standalone whiteboard at `explain.teddox.com`, where visitors can draw as guests before signing in. The Rabbit Board pricing section reflects the current Free, Basic, and Pro plan features. Paid Rabbit Board prices and Teddox workspace pricing can be added once confirmed.
+
+The Teddox workspace tour uses keyboard-selectable product screenshots. Each product section includes its own pricing. The Rabbit Board workshop and lesson images are screenshots of sample boards rendered in the Rabbit Board app.
 
 SEO metadata and structured data live in `index.html`; update `sitemap.xml` and `robots.txt` when adding pages or changing the canonical domain. Images and fonts are served locally.
