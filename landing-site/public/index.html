@@ -3,163 +3,253 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Teddox | Collaborative Docs and Whiteboards for Product Teams</title>
-  <meta name="description" content="Teddox is a collaborative workspace for product teams to organize docs, whiteboards, and shared knowledge in one searchable place.">
-  <meta name="keywords" content="collaborative docs, team knowledge base, product documentation, whiteboard collaboration, workspace for teams, document collaboration">
-  <meta name="category" content="technology">
-  <meta name="robots" content="index, follow">
-  <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <title>Teddox &amp; Rabbit Board | Team workspace and visual whiteboard</title>
+  <meta name="description" content="Write together, map ideas, and build a searchable team wiki in Teddox. Teach, sketch, and annotate in Rabbit Board.">
+  <meta name="theme-color" content="#f8f6f2">
   <link rel="canonical" href="https://teddox.com/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://teddox.com/">
-  <meta property="og:title" content="Teddox | Collaborative Docs and Whiteboards for Product Teams">
-  <meta property="og:description" content="Bring docs, whiteboards, and team knowledge together in one collaborative workspace.">
+  <meta property="og:title" content="Teddox &amp; Rabbit Board">
+  <meta property="og:description" content="Teddox is a shared workspace for collaborative documents, whiteboards, and team knowledge. Rabbit Board is a visual whiteboard for lessons, tutoring, and workshops.">
   <meta property="og:site_name" content="Teddox">
   <meta property="og:image" content="https://teddox.com/hero-home-screen.png">
   <meta property="og:image:width" content="1468">
   <meta property="og:image:height" content="742">
-  <meta property="og:image:alt" content="Teddox landing page hero product screen">
+  <meta property="og:image:alt" content="A team document open in the Teddox workspace">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Teddox | Collaborative Docs and Whiteboards for Product Teams">
-  <meta name="twitter:description" content="Bring docs, whiteboards, and team knowledge together in one collaborative workspace.">
-  <meta name="twitter:image" content="https://teddox.com/hero-home-screen.png">
   <link rel="icon" type="image/png" href="/icon.png">
   <link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/demos.js" defer></script>
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Teddox", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://teddox.com", "description": "A collaborative workspace for product teams to manage docs, whiteboards, and shared knowledge.", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+  <link rel="stylesheet" href="/styles.css?v=3">
+  <script src="/pricing-menu.js" defer></script>
+  <script src="/product-tours.js?v=3" defer></script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "WebSite", "name": "Teddox", "url": "https://teddox.com/" },
+        { "@type": "SoftwareApplication", "name": "Teddox", "url": "https://app.teddox.com/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "description": "A shared workspace for collaborative documents, whiteboards, and searchable team knowledge." },
+        { "@type": "SoftwareApplication", "name": "Rabbit Board", "url": "https://explain.teddox.com/", "applicationCategory": "EducationalApplication", "operatingSystem": "Web", "description": "A visual whiteboard for sketching, teaching, and annotating PDF pages." }
+      ]
+    }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="header-inner">
-      <a class="brand" href="/">
-        <img src="/icon.png" width="36" height="36" alt="">
+      <a class="brand" href="/" aria-label="Teddox home">
+        <img src="/icon.png" width="33" height="33" alt="">
         <span>Teddox</span>
       </a>
-      <div class="header-actions">
-        <a class="text-link" href="https://app.teddox.com/auth/login">Sign in</a>
-        <a class="button button-primary" href="https://app.teddox.com/auth/register">Get started</a>
-      </div>
+      <nav class="product-nav" aria-label="Products">
+        <a href="#teddox">Teddox</a>
+        <a href="#rabbit-board">Rabbit Board</a>
+      </nav>
+      <details class="pricing-menu">
+        <summary class="button header-pricing">Pricing</summary>
+        <nav aria-label="Product pricing">
+          <a href="#teddox-pricing">Teddox pricing</a>
+          <a href="#pricing">Rabbit Board pricing</a>
+        </nav>
+      </details>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" aria-labelledby="hero-heading">
-      <div class="section-copy">
-        <p class="eyebrow">A workspace for product teams</p>
-        <h1 id="hero-heading">Think together. Ship together.</h1>
-        <p class="lede">Give your team a shared place to work. Edit docs and whiteboards together in real time.</p>
+    <section class="hero page-width" aria-labelledby="hero-heading">
+      <div class="hero-copy">
+        <h1 id="hero-heading">Make ideas<br><em>easier to share.</em></h1>
+        <p><strong>Teddox</strong> gives teams a place to write, map ideas, and build a searchable wiki. <strong>Rabbit Board</strong> gives you a canvas to teach lessons and walk people through ideas visually.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="https://app.teddox.com/auth/register">Get started</a>
-          <a class="button button-secondary" href="#collaborative-docs">Explore the product <span aria-hidden="true">↓</span></a>
+          <a class="button hero-teddox" href="https://app.teddox.com/auth/register">Try Teddox <span aria-hidden="true">↗</span></a>
+          <a class="button hero-explain" href="https://explain.teddox.com/">Try Rabbit Board <span aria-hidden="true">↗</span></a>
         </div>
       </div>
-      <figure class="demo demo-hero-demo" data-demo>
-        <video width="1280" height="648" controls muted playsinline loop preload="none"
-               poster="/media/hero-demo.webp" aria-label="Teddox overview" aria-describedby="hero-demo-description">
-          <source src="/media/hero-demo.webm" type="video/webm">
-          <a href="/media/hero-demo.webm">Download the teddox overview video</a>
-        </video>
-        <figcaption id="hero-demo-description" class="visually-hidden">Create a space, choose an Editor role, open slash commands and mentions in a spec, and edit a shared onboarding flowchart.</figcaption>
-        <button class="demo-control" type="button" aria-label="Play teddox overview" hidden>
-          <span aria-hidden="true" data-playback-icon>▶</span>
-        </button>
-      </figure>
-    </section>
-
-    <section class="feature" id="collaborative-docs" aria-labelledby="docs-heading">
-      <div class="section-copy">
-        <p class="eyebrow">Collaborative docs</p>
-        <h2 id="docs-heading">A powerful editor for writing together</h2>
-        <p class="lede">Build rich docs with tables, code blocks, and embeds. Work through the details with your team, live in the same doc.</p>
-      </div>
-      <figure class="demo demo-collaborative-docs" data-demo>
-        <video width="1080" height="608" controls muted playsinline loop preload="none"
-               poster="/media/collaborative-docs.webp" aria-label="Document collaboration" aria-describedby="collaborative-docs-description">
-          <source src="/media/collaborative-docs.webm" type="video/webm">
-          <a href="/media/collaborative-docs.webm">Download the document collaboration video</a>
-        </video>
-        <figcaption id="collaborative-docs-description" class="visually-hidden">Two editors update different parts of the same onboarding spec and see each other’s live cursors.</figcaption>
-        <button class="demo-control" type="button" aria-label="Play document collaboration" hidden>
-          <span aria-hidden="true" data-playback-icon>▶</span>
-        </button>
-      </figure>
-    </section>
-
-    <section class="feature" id="whiteboards" aria-labelledby="whiteboards-heading">
-      <div class="section-copy">
-        <p class="eyebrow">Whiteboards</p>
-        <h2 id="whiteboards-heading">Collaborate live on the whiteboard</h2>
-        <p class="lede">Sketch and connect ideas with teammates in real time. Restore a published version whenever you need to revisit a draft.</p>
-      </div>
-      <figure class="demo demo-live-whiteboards" data-demo>
-        <video width="1248" height="620" controls muted playsinline loop preload="none"
-               poster="/media/live-whiteboards.webp" aria-label="Whiteboard collaboration" aria-describedby="live-whiteboards-description">
-          <source src="/media/live-whiteboards.webm" type="video/webm">
-          <a href="/media/live-whiteboards.webm">Download the whiteboard collaboration video</a>
-        </video>
-        <figcaption id="live-whiteboards-description" class="visually-hidden">Two editors update different nodes of a flowchart in the same live whiteboard session.</figcaption>
-        <button class="demo-control" type="button" aria-label="Play whiteboard collaboration" hidden>
-          <span aria-hidden="true" data-playback-icon>▶</span>
-        </button>
-      </figure>
-    </section>
-
-    <section class="feature" id="search" aria-labelledby="search-heading">
-      <div class="section-copy">
-        <p class="eyebrow">Search</p>
-        <h2 id="search-heading">Find what you need</h2>
-        <p class="lede">Search across published docs and see matching excerpts before you open a result.</p>
-      </div>
-      <figure class="demo demo-document-search" data-demo>
-        <video width="658" height="242" controls muted playsinline loop preload="none"
-               poster="/media/document-search.webp" aria-label="Published document search" aria-describedby="document-search-description">
-          <source src="/media/document-search.webm" type="video/webm">
-          <a href="/media/document-search.webm">Download the published document search video</a>
-        </video>
-        <figcaption id="document-search-description" class="visually-hidden">Search for a published document and see a matching excerpt.</figcaption>
-        <button class="demo-control" type="button" aria-label="Play published document search" hidden>
-          <span aria-hidden="true" data-playback-icon>▶</span>
-        </button>
-      </figure>
-    </section>
-
-    <section class="feature" id="space-permissions" aria-labelledby="permissions-heading">
-      <div class="section-copy">
-        <p class="eyebrow">Space permissions</p>
-        <h2 id="permissions-heading">Set access for each team space</h2>
-        <p class="lede">Give each member a role in the space. Manage who can administer, edit, comment, or view its work.</p>
-      </div>
-      <figure class="demo demo-space-permissions" data-demo>
-        <video width="650" height="290" controls muted playsinline loop preload="none"
-               poster="/media/space-permissions.webp" aria-label="Space role selection" aria-describedby="space-permissions-description">
-          <source src="/media/space-permissions.webm" type="video/webm">
-          <a href="/media/space-permissions.webm">Download the space role selection video</a>
-        </video>
-        <figcaption id="space-permissions-description" class="visually-hidden">Choose a Viewer, Editor, or Commenter role for a space invitation.</figcaption>
-        <button class="demo-control" type="button" aria-label="Play space role selection" hidden>
-          <span aria-hidden="true" data-playback-icon>▶</span>
-        </button>
-      </figure>
-    </section>
-
-    <section class="cta" aria-labelledby="cta-heading">
-      <div class="section-copy">
-        <h2 id="cta-heading">Give your next feature a shared home</h2>
-        <a class="button button-primary" href="https://app.teddox.com/auth/register">Get started</a>
+      <div class="hero-visual">
+        <figure class="product-window window-docs">
+          <figcaption><img src="/icon.png" width="18" height="18" alt=""> Teddox</figcaption>
+          <img class="window-shot" src="/hero-home-screen.png" width="1468" height="742"
+               alt="The Teddox workspace with a page tree beside a team document" fetchpriority="high">
+        </figure>
+        <figure class="product-window window-board">
+          <figcaption><img src="/explain-icon.png" width="18" height="18" alt=""> Rabbit Board</figcaption>
+          <img class="window-shot" src="/media/explain-workshop.png" width="1200" height="720"
+               alt="An onboarding workshop mapped as three connected steps on a Rabbit Board canvas" fetchpriority="high">
+        </figure>
       </div>
     </section>
+
+    <div class="products page-width" id="products">
+      <section class="product-card product-docs" id="teddox" aria-labelledby="teddox-heading">
+        <div class="product-copy">
+          <div class="product-identity">
+            <img src="/icon.png" width="30" height="30" alt="">
+            <span>Teddox</span>
+            <span class="product-category">Team workspace</span>
+          </div>
+          <h2 id="teddox-heading">A home for your team’s collective knowledge</h2>
+          <p>Rich document editing, real-time whiteboard collaboration, and role-based access for each space.</p>
+        </div>
+        <figure class="product-media">
+          <img src="/hero-home-screen.png" width="1468" height="742" loading="lazy" decoding="async"
+               alt="A published systems design guide beside the nested page tree in a Teddox space">
+        </figure>
+        <div class="product-details">
+          <div class="product-actions">
+            <a class="button product-button" href="https://app.teddox.com/auth/register">Create a Teddox account <span aria-hidden="true">↗</span></a>
+            <a class="product-link" href="https://app.teddox.com/auth/login">Sign in to Teddox</a>
+          </div>
+        </div>
+        <fieldset class="workspace-tour">
+          <legend class="visually-hidden">Explore the Teddox workspace</legend>
+          <input class="tour-choice visually-hidden" type="radio" id="view-docs" name="workspace-view" aria-controls="panel-docs" checked>
+          <label for="view-docs">Documents</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-boards" name="workspace-view" aria-controls="panel-boards">
+          <label for="view-boards">Whiteboards</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-publish" name="workspace-view" aria-controls="panel-publish">
+          <label for="view-publish">Publishing</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-roles" name="workspace-view" aria-controls="panel-roles">
+          <label for="view-roles">Permissions</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-search" name="workspace-view" aria-controls="panel-search">
+          <label for="view-search">Search</label>
+          <figure class="tour-panel" id="panel-docs">
+            <figcaption><h3>Write and review in the same document</h3><p>Draft meeting notes, a project brief, or a runbook with teammates in real time. Add checklists, tables, images, and code blocks, and leave comments where the feedback belongs.</p></figcaption>
+            <a class="tour-image" href="/media/collaborative-docs.webp" aria-label="Open full-size documents screenshot"><img src="/media/collaborative-docs.webp" width="1080" height="608" loading="lazy" alt="Two people editing an onboarding plan in Teddox, with a live cursor visible"></a>
+          </figure>
+          <figure class="tour-panel" id="panel-boards">
+            <figcaption><h3>Think through ideas on a shared canvas</h3><p>Sketch a system, map a workflow, or sort ideas into sticky notes. Use shapes and arrows to show how things connect, and work on the board together in real time.</p></figcaption>
+            <a class="tour-image" href="/media/live-whiteboards.webp" aria-label="Open full-size whiteboards screenshot"><img src="/media/live-whiteboards.webp" width="1248" height="620" loading="lazy" alt="A decision flow drawn with shapes and arrows on a shared Teddox whiteboard"></a>
+          </figure>
+          <figure class="tour-panel" id="panel-publish">
+            <figcaption><h3>Publish when the work is ready</h3><p>Develop documents and whiteboards in drafts, then publish them when they’re ready for readers. On a whiteboard, open version history to revisit an earlier published version.</p></figcaption>
+            <a class="tour-image" href="/media/hero-demo.webp" aria-label="Open full-size publishing screenshot"><img src="/media/hero-demo.webp" width="1280" height="648" loading="lazy" alt="A whiteboard draft in Teddox with Publish and Version history in the toolbar"></a>
+          </figure>
+          <figure class="tour-panel" id="panel-roles">
+            <figcaption><h3>Share a space with the right people</h3><p>Give contributors editing access, invite reviewers to comment, and let others read. Space admins can update roles as responsibilities change.</p></figcaption>
+            <a class="tour-image" href="/media/space-permissions.webp" aria-label="Open full-size permissions screenshot"><img src="/media/space-permissions.webp" width="650" height="290" loading="lazy" alt="The space invitation form with its access role menu open"></a>
+          </figure>
+          <figure class="tour-panel" id="panel-search">
+            <figcaption><h3>Find the answer where it was written</h3><p>Search published documents by title or words from the page. Preview matching passages and open the guide, decision, or note you were looking for.</p></figcaption>
+            <a class="tour-image" href="/media/document-search.webp" aria-label="Open full-size search screenshot"><img src="/media/document-search.webp" width="658" height="242" loading="lazy" alt="Teddox search results with a matching passage from a published document"></a>
+          </figure>
+        </fieldset>
+        <section class="workspace-pricing" id="teddox-pricing" aria-labelledby="workspace-pricing-title">
+          <h3 id="workspace-pricing-title">Teddox pricing</h3>
+          <p>Plan details coming soon.</p>
+        </section>
+      </section>
+
+      <section class="product-card product-explain" id="rabbit-board" aria-labelledby="rabbit-board-heading">
+        <div class="product-copy" id="explain">
+          <div class="product-identity">
+            <img src="/explain-icon.png" width="30" height="30" alt="">
+            <span>Rabbit Board</span>
+            <span class="product-category">Visual whiteboard</span>
+          </div>
+          <h2 id="rabbit-board-heading">Make every step visible</h2>
+          <p>Rabbit Board is a visual whiteboard for lessons, tutoring, and workshops. Work through a problem, map out a process, or build a diagram together as you explain.</p>
+          <p>Draw freehand, connect shapes with arrows, and add text, sticky notes, and images to bring everything onto one board. Start sketching without an account, or sign in to save, organize, and return to your boards.</p>
+        </div>
+        <figure class="product-media">
+          <img src="/media/explain-workshop.png" width="1200" height="720" loading="lazy" decoding="async"
+               alt="An onboarding workshop mapped as three connected steps on a Rabbit Board canvas">
+        </figure>
+        <div class="product-details">
+          <div class="product-actions">
+            <a class="button product-button" href="https://explain.teddox.com/">Try Rabbit Board <span aria-hidden="true">↗</span></a>
+            <a class="product-link" href="#pricing">Compare plans</a>
+          </div>
+        </div>
+        <fieldset class="workspace-tour explain-tour" id="answer-example">
+          <legend class="visually-hidden">Explore Rabbit Board features</legend>
+          <input class="tour-choice visually-hidden" type="radio" id="view-annotate" name="explain-view" aria-controls="panel-annotate" checked>
+          <label for="view-annotate">PDF annotations</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-slides" name="explain-view" aria-controls="panel-slides">
+          <label for="view-slides">Slides</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-collaborate" name="explain-view" aria-controls="panel-collaborate">
+          <label for="view-collaborate">Live collaboration</label>
+          <input class="tour-choice visually-hidden" type="radio" id="view-export" name="explain-view" aria-controls="panel-export">
+          <label for="view-export">Export</label>
+          <figure class="tour-panel" id="panel-annotate">
+            <figcaption><h3>Mark up the pages you need</h3><p>Import selected pages from a worksheet, handout, or reference document. Write and highlight directly on the page. Your annotations move with it.</p></figcaption>
+            <a class="tour-image" href="/media/rabbit-pdf-motion-lesson.png" aria-label="Open full-size PDF annotations screenshot"><img src="/media/rabbit-pdf-motion-lesson.png" width="1100" height="740" loading="lazy" alt="A physics lesson in Rabbit Board with highlights and handwritten speed calculations on an imported distance–time graph."></a>
+          </figure>
+          <figure class="tour-panel" id="panel-slides">
+            <figcaption><h3>Build a step-by-step walkthrough</h3><p>Use slides to break an explanation into steps. Duplicate a slide to show what changes next, and reorder slides as your walkthrough takes shape.</p></figcaption>
+            <a class="tour-image" href="/media/rabbit-slides-algebra-tutoring.png" aria-label="Open full-size slides screenshot"><img src="/media/rabbit-slides-algebra-tutoring.png" width="1100" height="740" loading="lazy" alt="An algebra tutoring board with slide thumbnails for the original equation, the worked solution, and a check."></a>
+          </figure>
+          <figure class="tour-panel" id="panel-collaborate">
+            <figcaption><h3>Work through it together</h3><p>Invite people to draw and edit with you in real time, or give them view access so they can follow along.</p></figcaption>
+            <a class="tour-image" href="/media/rabbit-live-handoff-workshop.png" aria-label="Open full-size live collaboration screenshot"><img src="/media/rabbit-live-handoff-workshop.png" width="1100" height="740" loading="lazy" alt="A workshop board mapping a customer handoff, with Jordan’s live cursor next to a contribution."></a>
+          </figure>
+          <figure class="tour-panel" id="panel-export">
+            <figcaption><h3>Share a copy to revisit</h3><p>Download your board as a PDF or PNG so people can keep the worked example, review the notes, or pick up where you left off.</p></figcaption>
+            <a class="tour-image" href="/media/rabbit-export-writing-lesson.png" aria-label="Open full-size export screenshot"><img src="/media/rabbit-export-writing-lesson.png" width="1100" height="740" loading="lazy" alt="A writing lesson with a first draft, a revised opening, and the Rabbit Board menu offering PDF and PNG downloads."></a>
+          </figure>
+        </fieldset>
+        <section class="pricing" id="pricing" aria-labelledby="pricing-heading">
+          <h3 id="pricing-heading">Rabbit Board pricing</h3>
+          <div class="plan-grid">
+            <article class="plan-card" aria-labelledby="free-plan">
+              <h4 id="free-plan">Free</h4>
+              <p>No charge</p>
+              <ul>
+                <li>Two boards</li>
+                <li>Core drawing tools</li>
+                <li>Join a Pro board by invitation</li>
+              </ul>
+            </article>
+            <article class="plan-card" aria-labelledby="basic-plan">
+              <h4 id="basic-plan">Basic</h4>
+              <p>Pricing coming soon</p>
+              <ul>
+                <li>Up to 100 boards</li>
+                <li>Multiple slides per board</li>
+                <li>PDF import and annotation</li>
+                <li>PDF and PNG exports</li>
+                <li>Join a Pro board by invitation</li>
+              </ul>
+              <h5>Planned for Basic</h5>
+              <ul>
+                <li>Standard templates and shape library</li>
+                <li>Search</li>
+              </ul>
+            </article>
+            <article class="plan-card plan-pro" aria-labelledby="pro-plan">
+              <h4 id="pro-plan">Pro</h4>
+              <p>Pricing coming soon</p>
+              <ul>
+                <li>Unlimited boards</li>
+                <li>Everything in Basic</li>
+                <li>Host live sessions and invite editors and viewers</li>
+              </ul>
+              <h5>Planned for Pro</h5>
+              <ul>
+                <li>Expanded templates and shape library</li>
+                <li>Search</li>
+                <li>AI integration</li>
+                <li>Presentation mode</li>
+                <li>Comments</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+      </section>
+    </div>
   </main>
 
   <footer class="site-footer">
-    <div class="footer-inner">
-      <a class="brand footer-brand" href="/">
-        <img src="/icon.png" width="24" height="24" alt="">
+    <div class="footer-inner page-width">
+      <a class="brand" href="/" aria-label="Teddox home">
+        <img src="/icon.png" width="27" height="27" alt="">
         <span>Teddox</span>
       </a>
-      <p>© 2026 Teddox, Inc. All rights reserved.</p>
-      <a class="text-link" href="https://app.teddox.com/auth/login">Sign in</a>
+      <nav aria-label="Footer products">
+        <a href="#teddox">Teddox</a>
+        <a href="#rabbit-board">Rabbit Board</a>
+        <a href="#pricing">Rabbit Board pricing</a>
+      </nav>
+      <p>© 2026 Teddox</p>
     </div>
   </footer>
 </body>
