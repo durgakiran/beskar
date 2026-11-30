@@ -15,6 +15,8 @@ export interface RasterImageShapeProps {
   altText?: string;
   /** Omitted by legacy records and treated as locked. */
   aspectLocked?: boolean;
+  /** Ink started on this image is attached to it in local coordinates. */
+  annotationSurface?: boolean;
 }
 
 export interface RasterCrop {
@@ -25,6 +27,10 @@ export interface RasterCrop {
 }
 
 export type RasterImageShape = GlideShape<RasterImageShapeProps>;
+
+export function isRasterAnnotationSurface(shape: GlideShape | undefined): shape is RasterImageShape {
+  return shape?.type === 'raster-image' && shape.props['annotationSurface'] === true;
+}
 
 const FULL_CROP: RasterCrop = Object.freeze({ x: 0, y: 0, w: 1, h: 1 });
 
@@ -118,6 +124,7 @@ export function renderMissingAssetPlaceholder(
 
 export class RasterImageUtil extends ShapeUtil<RasterImageShape> {
   static override readonly type = 'raster-image';
+  static override readonly canContainChildren = true;
   static override readonly references = [{
     path: '/props/assetId',
     targetKind: 'asset' as const,
@@ -130,6 +137,7 @@ export class RasterImageUtil extends ShapeUtil<RasterImageShape> {
     crop: T.optional(cropValidator),
     altText: T.optional(altTextValidator),
     aspectLocked: T.optional(T.boolean),
+    annotationSurface: T.optional(T.boolean),
   };
 
   getDefaultProps(): RasterImageShapeProps {

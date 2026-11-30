@@ -13,6 +13,7 @@ import {
   prepareRasterAsset,
   sanitizeSvg,
   SanitizedAssetPlugin,
+  validateAssetRecord,
 } from './index';
 
 const SAFE_SVG = `
@@ -65,14 +66,78 @@ describe('untrusted content ingress', () => {
     });
   });
 
+  it('normalizes styled shapes and inherited transforms into validated vector paths', async () => {
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="120px" height="80" style="overflow:hidden;display:block">
+      <defs><filter id="unused"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <g id="layer" fill="#abc" style="stroke:black;stroke-width:2px" transform="translate(10, 20)">
+        <rect width="20" height="10" ry="2" fill="red" style="fill:none;stroke-dasharray:3, 4" transform="scale(2)"/>
+        <circle cx="20" cy="20" r="5"/>
+        <ellipse cx="10" cy="12" rx="4" ry="2"/>
+        <line x1="2" y1="5" x2="6" y2="8"/>
+        <polyline points="0,0 10,0 3,8"/>
+        <polygon points="0,0 10,0 3,8"/>
+        <path d="M0 0" visibility="hidden"/>
+      </g>
+      <foreignObject display="inline" width="100%" height="100%"/>
+    </svg>`;
+    const prepared = await createSanitizedSvgAsset(source);
+    const result = sanitizeSvg(source);
+    expect(result.clipToViewBox).toBe(true);
+    expect(result.paths.map(path => path.d)).toEqual([
+      'M 2 0 H 18 A 2 2 0 0 1 20 2 V 8 A 2 2 0 0 1 18 10 H 2 A 2 2 0 0 1 0 8 V 2 A 2 2 0 0 1 2 0 Z',
+      'M 25 20 A 5 5 0 1 0 15 20 A 5 5 0 1 0 25 20 Z',
+      'M 14 12 A 4 2 0 1 0 6 12 A 4 2 0 1 0 14 12 Z',
+      'M 2 5 L 6 8',
+      'M 0 0 10 0 3 8',
+      'M 0 0 10 0 3 8 Z',
+    ]);
+    expect(result.paths[0]).toMatchObject({
+      fill: 'none', stroke: 'black', strokeWidth: 2, strokeDasharray: [3, 4], transform: [2, 0, 0, 2, 10, 20],
+    });
+    expect(result.paths[1]).toMatchObject({ fill: '#abc', transform: [1, 0, 0, 1, 10, 20] });
+    validateAssetRecord(prepared.asset as unknown as Record<string, unknown>);
+
+    const invalid = structuredClone(prepared.asset);
+    invalid.props['paths'] = [{ ...result.paths[0], transform: [1, 0, 0, 1, 0, 'bad'] }];
+    expect(() => validateAssetRecord(invalid as unknown as Record<string, unknown>)).toThrow(/transform is invalid/);
+  });
+
+  it('preserves local line arrowheads and rounded viewport clips as canonical geometry', () => {
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80" style="overflow:hidden;display:block">
+      <defs>
+        <clipPath id="viewport"><rect width="100" height="80" rx="12"/></clipPath>
+        <marker id="arrow" orient="auto" refX="0" refY="5" markerWidth="6" markerHeight="6"
+          viewBox="0 0 10 10" fill="context-stroke" style="position:absolute">
+          <path d="M0 0 L10 5 L0 10 Z"/>
+        </marker>
+      </defs>
+      <line x1="10" y1="20" x2="60" y2="20" stroke="#123" stroke-width="2"
+        marker-end="url(#arrow)" style="clip-path:url('#viewport');visibility:inherit;position:absolute"/>
+      <ellipse display="none" style="fill:url(#unused)"/>
+    </svg>`;
+    const result = sanitizeSvg(source);
+    expect(result.clipToViewBox).toEqual([12, 12]);
+    expect(result.paths).toEqual([
+      { d: 'M 10 20 L 60 20', stroke: '#123', strokeWidth: 2 },
+      { d: 'M 0 0 L 10 5 L 0 10 Z', fill: '#123', transform: [1.2, 0, 0, 1.2, 60, 14] },
+    ]);
+    expect(() => sanitizeSvg(source.replace("url('#viewport')", 'url(https://example.test/clip)')))
+      .toThrow(/clipPath reference/);
+    expect(() => sanitizeSvg(source.replace('marker-end="url(#arrow)"', 'marker-end="url(https://example.test/arrow)"')))
+      .toThrow(/marker reference/);
+  });
+
   it.each([
     ['script', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>'],
     ['event handler', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L1 1" onload="alert(1)"/></svg>'],
     ['foreignObject', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><foreignObject/></svg>'],
     ['external URL', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L1 1" fill="url(https://example.com/x)"/></svg>'],
     ['data URL', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><image href="data:image/png;base64,AA=="/></svg>'],
+    ['unrecognized style property', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0" style="filter:blur(2px)"/></svg>'],
+    ['inline style URL', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0" style="fill:url(#paint)"/></svg>'],
+    ['unbounded composed transform', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><g transform="scale(10000)"><path d="M0 0" transform="scale(10000)"/></g></svg>'],
     ['DTD', '<!DOCTYPE svg [<!ENTITY x "boom">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L1 1"/></svg>'],
-    ['transform', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path transform="scale(2)" d="M0 0L1 1"/></svg>'],
+    ['unsupported transform', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path transform="translateZ(2)" d="M0 0L1 1"/></svg>'],
     ['extreme coordinate', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L999999999 1"/></svg>'],
   ])('rejects unsafe SVG: %s', (_label, source) => {
     expect(() => sanitizeSvg(source)).toThrow(ContentIngressError);

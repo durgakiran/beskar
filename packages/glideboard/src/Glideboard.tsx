@@ -53,6 +53,8 @@ function MountedGlideboardSession({
     pastePortableFragment: (fragment, options) => controller.pastePortableFragment(fragment, options),
     importSvg: (source) => controller.importSvg(source),
 		importRaster: (bytes, declaredMimeType) => controller.importRaster(bytes, declaredMimeType),
+		queueAssetImport: (request) => controller.queueAssetImport(request),
+		cancelAssetImport: (jobId) => controller.cancelAssetImport(jobId),
 		replaceAsset: (shapeId, request) => controller.replaceAsset(shapeId, request),
 		downloadAsset: (recordId, signal, context) => controller.downloadAsset(recordId, signal, context),
 		clearAssetImportHistory: () => controller.clearAssetImportHistory(),

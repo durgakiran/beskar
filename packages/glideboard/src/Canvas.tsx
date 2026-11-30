@@ -23,6 +23,7 @@ import {
 } from '@durgakiran/glideline';
 import { CanvasOverlays, getHandleAtPagePoint, getCursorForHandle } from './CanvasOverlays.js';
 import { BoardNavigation } from './BoardNavigation.js';
+import { ImageUploadPreviews } from './ImageUploadPreviews.js';
 import { useGlideboardController } from './GlideboardContext.js';
 import { wbTheme } from './theme.js';
 import { useSignalValue } from './useSignalValue.js';
@@ -1438,6 +1439,7 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
       </div>
 
       {/* 3. Screen overlay — selection handles, marquee, binding preview */}
+      {!readOnly && <ImageUploadPreviews />}
       <CanvasOverlays />
       {showPencilCursor ? (
         <span ref={pencilCursorRef} data-glideboard-role="pencil-cursor" aria-hidden="true"

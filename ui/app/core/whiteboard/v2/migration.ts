@@ -54,7 +54,11 @@ export async function prepareMigration(board: GlideboardHandle, doc: Y.Doc, sour
             if (!['raster-image', 'sanitized-svg'].includes(String(record.type)) || record.schemaVersion !== 1 || !props || record.id !== `asset:sha256:${props.hash}` || Number(props.byteLength) <= 0) throw new Error('A whiteboard asset is invalid. Migration was stopped.');
             validateAssetRecord(record);
             if (record.type === 'sanitized-svg') {
-                const canonical = new TextEncoder().encode(JSON.stringify({ viewBox: props.viewBox, width: props.width, height: props.height, paths: props.paths }));
+                const canonical = new TextEncoder().encode(JSON.stringify({
+                    viewBox: props.viewBox, width: props.width, height: props.height,
+                    ...(props.clipToViewBox ? { clipToViewBox: props.clipToViewBox } : {}),
+                    paths: props.paths,
+                }));
                 if (canonical.byteLength !== props.byteLength || await digest(canonical) !== `sha256:${props.hash}`) throw new Error('A vector image does not match its recorded content. Migration was stopped.');
             }
             assets.set(String(record.id), record);

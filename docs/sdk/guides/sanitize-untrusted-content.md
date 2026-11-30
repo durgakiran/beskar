@@ -31,7 +31,9 @@ async function handlePastedSvg(rawSvgText: string) {
 }
 ```
 
-`createSanitizedSvgAsset` doesn't escape or "clean up" the input — it re-parses it and rebuilds a new SVG from only a fixed whitelist of container/path attributes and a whitelisted paint-value pattern (hex/`rgb()`/named colors/`none`/`currentColor`). A `<script>` tag, an `onload` handler, an external `<image href="https://...">`, or any attribute not on the whitelist is simply **not present** in the output — there's nothing to bypass because nothing gets a pass-through path. Size/complexity limits (1 MiB, 2,000 elements, 32 levels of nesting) throw `ContentIngressError` rather than hanging on a pathological input.
+`createSanitizedSvgAsset` parses the upload and converts its visible artwork to bounded path records. It supports paths, rectangles (including rounded corners), lines, circles, ellipses, polygons, and polylines. It reads a fixed set of paint and visibility properties from presentation attributes and inline styles, and composes supported 2D transforms on the root, groups, and shapes. It also normalizes simple line-end markers and shared viewport rectangle clips into engine-owned geometry.
+
+Rendering creates fresh SVG elements from those records. Scripts, event handlers, stylesheets, external URLs, visible gradients, and embedded HTML are outside the supported subset. Unused definitions and hidden geometry are omitted. The source is limited to 1 MiB, 2,000 elements, and 32 levels of nesting.
 
 The resulting asset id is content-addressed (`asset:sha256:<hash>`) — pasting the same SVG twice produces the same asset id, so you get deduplication for free if your `assetStorage` treats asset ids as the identity key.
 

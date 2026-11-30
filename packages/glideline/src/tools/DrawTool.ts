@@ -14,7 +14,8 @@
  *                   was drawn so far rather than losing it, same as pointerUp
  *   Escape        → user-initiated abort; discard the stroke
  *
- * Points are stored in page space (already converted by Canvas.tsx before dispatch).
+ * Preview points use page space. Attached ink is converted to image-local
+ * coordinates in the final staged update.
  * Pressure is taken from PointerEvent.pressure (0.5 for mouse / keyboard).
  *
  * The in-progress stroke is staged under its real, final shape id via
@@ -29,6 +30,7 @@ import { StateNode } from '../state-node.js';
 import type { PointerDownEvent, PointerMoveEvent, PointerUpEvent, KeyDownEvent } from '../state-node.js';
 import type { ShapeId, Vec2 } from '../types.js';
 import type { FreehandPoint } from '../shapes/FreehandUtil.js';
+import { isRasterAnnotationSurface } from '../shapes/RasterImageUtil.js';
 import { HIGHLIGHTER_COLORS, HIGHLIGHTER_DEFAULT_WIDTH, PENCIL_DEFAULT_WIDTH } from '../styles.js';
 
 /** Minimum spacing in CSS pixels, independent of canvas zoom. */
@@ -62,6 +64,7 @@ class Drawing extends StateNode {
   private _lastPt: Vec2 = { x: 0, y: 0 };
   private _pressureSensitive = false;
   private _simulatePressure = false;
+  private _annotationSurfaceId?: ShapeId;
 
   private get strokeStyle() {
     if (this.isPencil) return 'solid';
@@ -84,6 +87,7 @@ class Drawing extends StateNode {
   }
 
   override onEnter(info: PointerDownEvent): void {
+    this._annotationSurfaceId = this.editor.getTopShapeAtPoint(info.point, isRasterAnnotationSurface)?.id as ShapeId | undefined;
     this._pressureSensitive = !this.isPencil && !this.isHighlighter && this.editor.activeStyles.value.pressureSensitive === true;
     this._simulatePressure = this._pressureSensitive && info.pointerType !== 'pen';
     const firstPt = this.makePoint(info.point, info);
@@ -196,7 +200,14 @@ class Drawing extends StateNode {
   }
 
   private _finishStroke(): void {
-    const pts = this._points;
+    const surfaceId = this._annotationSurfaceId;
+    const parentId = surfaceId && isRasterAnnotationSurface(this.editor.getShape(surfaceId))
+      && this.editor.getShapePageId(surfaceId) === this.editor.getActivePageId() ? surfaceId : undefined;
+    const pts = parentId ? this._points.map(point => ({
+      ...point,
+      ...this.editor.pageToParent(parentId, point),
+      ...(point.tiltDirection && { tiltDirection: this.editor.pageDeltaToParent(parentId, point.tiltDirection) }),
+    })) : this._points;
 
     // Compute AABB origin for shape.x/y
     let minX = Infinity, minY = Infinity;
@@ -207,7 +218,7 @@ class Drawing extends StateNode {
 
     // Final touch-up to the still-staged record (same id throughout).
     this.editor.batch('Draw Preview Update', () => {
-      this.editor.updateShape(this._id, {
+      const changes = {
         x: minX,
         y: minY,
         props: {
@@ -219,7 +230,21 @@ class Drawing extends StateNode {
           isClosed:   false,
           isComplete: true,
         },
-      });
+      };
+      if (parentId) {
+        const index = this.editor.generateIndexAbove(parentId);
+        this.editor.executeCommand({
+          id: 'shape.attach-ink',
+          label: 'Attach Ink to Image',
+          affectedIds: [this._id],
+          execute: tx => tx.update(this._id, record => ({
+            ...record, ...changes, parentId, index,
+            props: { ...(record['props'] as Record<string, unknown>), ...changes.props },
+          })),
+        });
+      } else {
+        this.editor.updateShape(this._id, changes);
+      }
     }, { history: 'ignore' });
 
     // Promote the staged record into the real store as a single atomic,
