@@ -81,8 +81,8 @@ describe('Phase 3 ingress boundaries', () => {
   it.each([
     ['non SVG root', '<html/>'],
     ['no path', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><g/></svg>'],
-    ['group attribute', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><g id="x"><path d="M0 0"/></g></svg>'],
-    ['unsupported root attribute', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" tabindex="0"><path d="M0 0"/></svg>'],
+    ['unsupported group attribute', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><g data-value="x"><path d="M0 0"/></g></svg>'],
+    ['unsupported root attribute', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" data-value="0"><path d="M0 0"/></svg>'],
     ['path syntax', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0!1"/></svg>'],
     ['empty path', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path/></svg>'],
     ['wrong first command', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="L0 1"/></svg>'],

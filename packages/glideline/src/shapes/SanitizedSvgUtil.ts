@@ -10,6 +10,7 @@ import {
 } from './RasterImageUtil.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let viewportClipId = 0;
 
 export interface SanitizedSvgShapeProps {
   [key: string]: unknown;
@@ -46,7 +47,7 @@ const altTextValidator: Validator<string> = {
 };
 
 function appendSafePath(
-  group: SVGGElement,
+  group: SVGElement,
   path: SanitizedSvgPath,
   colorMode: 'native' | 'monochrome',
   themeColor: string,
@@ -64,6 +65,10 @@ function appendSafePath(
   setOptional(element, 'fill-rule', path.fillRule);
   setOptional(element, 'stroke-linecap', path.strokeLinecap);
   setOptional(element, 'stroke-linejoin', path.strokeLinejoin);
+  if (path.strokeDasharray !== undefined) {
+    element.setAttribute('stroke-dasharray', path.strokeDasharray.join(' ') || 'none');
+  }
+  if (path.transform) element.setAttribute('transform', `matrix(${path.transform.join(' ')})`);
   group.appendChild(element);
 }
 
@@ -124,7 +129,35 @@ export class SanitizedSvgUtil extends ShapeUtil<SanitizedSvgShape> {
     );
     const colorMode = shape.props.colorMode ?? 'native';
     const themeColor = shape.props.themeColor ?? '#000000';
-    for (const path of props.paths) appendSafePath(group, path, colorMode, themeColor);
+    let viewport: SVGElement = group;
+    if (props.clipToViewBox) {
+      viewport = document.createElementNS(SVG_NS, 'svg');
+      viewport.setAttribute('x', String(minX));
+      viewport.setAttribute('y', String(minY));
+      viewport.setAttribute('width', String(viewWidth));
+      viewport.setAttribute('height', String(viewHeight));
+      viewport.setAttribute('viewBox', props.viewBox.join(' '));
+      viewport.setAttribute('overflow', 'hidden');
+      group.appendChild(viewport);
+    }
+    if (Array.isArray(props.clipToViewBox)) {
+      const id = `glideline-asset-clip-${++viewportClipId}`;
+      const clip = document.createElementNS(SVG_NS, 'clipPath');
+      clip.setAttribute('id', id);
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', String(minX));
+      rect.setAttribute('y', String(minY));
+      rect.setAttribute('width', String(viewWidth));
+      rect.setAttribute('height', String(viewHeight));
+      rect.setAttribute('rx', String(props.clipToViewBox[0]));
+      rect.setAttribute('ry', String(props.clipToViewBox[1]));
+      clip.appendChild(rect);
+      const clipped = document.createElementNS(SVG_NS, 'g');
+      clipped.setAttribute('clip-path', `url(#${id})`);
+      viewport.append(clip, clipped);
+      viewport = clipped;
+    }
+    for (const path of props.paths) appendSafePath(viewport, path, colorMode, themeColor);
     return group;
   }
 }
