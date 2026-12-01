@@ -1,3 +1,4 @@
+import { workspaceMutationSucceeded } from "app/core/http/workspaceQueries";
 
 import { TipTap, AttachmentPanel } from "@editor";
 import type { AttachmentRef } from "@durgakiran/editor";
@@ -5,7 +6,7 @@ import type { JSONContent } from "@tiptap/core";
 import { EditorContext } from "@editor/context/editorContext";
 import { Editorheader } from "@editor/header";
 import { DocumentTitle } from "@editor/textarea/DocumentTitle";
-import { Response, useGet } from "@http/hooks";
+import { Response, useGet, useWorkspaceGet } from "@http/hooks";
 import { Editor } from "@tiptap/react";
 import { Spinner } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -90,7 +91,7 @@ function DocumentEditorSession({ slug }: { slug: string[] }) {
     const navigate = useNavigate();
 
     // profile of the current user
-    const [{ data: profileData, errors: profileErrors, isLoading: profileLoading }, getProfile] = useGet<Response<User>>(`profile/details`);
+    const [{ data: profileData, errors: profileErrors, isLoading: profileLoading }] = useWorkspaceGet<Response<User>>(`profile/details`);
 
     // start of editor handling
     const [{ data: viewData }, fetchViewData] = useGet<Response<EditViewDTO>>(`editor/space/${slug[0]}/page/${slug[1]}`);
@@ -127,7 +128,6 @@ function DocumentEditorSession({ slug }: { slug: string[] }) {
 
     // fetch profile data
     useEffect(() => {
-        getProfile();
         fetchViewData();
     }, []);
 
@@ -383,6 +383,7 @@ function DocumentEditorSession({ slug }: { slug: string[] }) {
     // redirect to view page after publishing
     useEffect(() => {
         if (publishigData && !publishing) {
+            workspaceMutationSucceeded("PUT", "editor/publish", { spaceId: slug[0] });
             navigate(`/space/${slug[0]}/view/${slug[1]}`);
         }
     }, [publishigData, publishing]);
@@ -617,6 +618,7 @@ function DocumentEditorSession({ slug }: { slug: string[] }) {
                                     disabled={!isEditorReady}
                                 />}
                                 <TipTap
+                                    onNavigate={navigate}
                                     title={title || ""}
                                     setEditorContext={setEditorContext}
                                     content={""}

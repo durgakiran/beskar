@@ -1,15 +1,15 @@
 
-import { useEffect, useState, useRef, useCallback, useId } from "react";
+import { useEffect, useState, useRef, useCallback, useId, useMemo } from "react";
 import { useLocation, useNavigate, useParams, Link, Outlet } from "react-router-dom";
 import { FiHome, FiSettings, FiPlus, FiX } from "react-icons/fi";
 import { Dialog } from "@radix-ui/themes";
 import { Icon } from "@components/ui/Icon";
-import SpaceLayout from "@components/spaceLayout";
+import { WorkspaceRailActions } from "@components/spaceLayout";
 import { railButtonClass, railActiveClass } from "@components/workspaceRailStyles";
 import { cn } from "@/lib/utils";
 import { PageTree, PageTreeNode, PageDropPlacement } from "@components/primitives";
 import AddPage from "@components/addPage";
-import { Response, useGet } from "@http/hooks";
+import { Response, useWorkspaceGet } from "@http/hooks";
 import { reorderPage, movePage } from "app/core/http/pageApiHandler";
 import { SpaceAddPageProvider } from "./SpaceAddPageContext";
 
@@ -33,19 +33,23 @@ const sidebarPreferenceKey = "workspace-pages-collapsed";
 const clampWidth = (width: number) => Math.min(Math.max(220, width), 480);
 
 export default function Layout() {
-    const { spaceId } = useParams() as any;
+    const { spaceId } = useParams();
+    return spaceId ? <SpaceWorkspace key={spaceId} spaceId={spaceId} /> : null;
+}
+
+function SpaceWorkspace({ spaceId }: { spaceId: string }) {
     const pathname = useLocation().pathname;
     const navigate = useNavigate();
     
     const [sidebarWidth, setSidebarWidth] = useState(272);
     const sidebar = useRef<HTMLElement>(null);
+    const main = useRef<HTMLElement>(null);
     const sidebarId = useId();
     const [canDockSidebar, setCanDockSidebar] = useState(() => window.matchMedia(dockedSidebarQuery).matches);
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem(sidebarPreferenceKey) === "true");
     
     // Pages State
     const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-    const [pages, setPages] = useState<PageTreeNode[]>([]);
     const [orderPending, setOrderPending] = useState(false);
     const [orderError, setOrderError] = useState("");
     const [pageChangeMessage, setPageChangeMessage] = useState("");
@@ -55,49 +59,29 @@ export default function Layout() {
     const [expandedIds, setExpandedIds] = useState<string[]>([]);
     
     // Fetch Pages
-    const [{ data, isLoading: pagesLoading }, fetchPages] = useGet<Response<IPageList[]>>(`space/${spaceId}/page/list`);
-    const [{ data: spaceDetails }, fetchSpaceDetails] = useGet<Response<SpaceState>>(`space/${spaceId}/details`);
+    const [{ data, isLoading: pagesLoading, errors: pagesError }, fetchPages] = useWorkspaceGet<Response<IPageList[]>>(`space/${spaceId}/page/list`);
+    const [{ data: spaceDetails }] = useWorkspaceGet<Response<SpaceState>>(`space/${spaceId}/details`);
 
-    const match = pathname.match(/\/(?:view|edit)\/(\d+)/);
-    const activePageId = match ? match[1] : undefined;
+    const { page: activePageId } = useParams();
 
-    useEffect(() => {
-        fetchPages();
-        fetchSpaceDetails();
-    }, [fetchPages, fetchSpaceDetails]);
-
-    useEffect(() => {
-        if (data?.data) {
-            const pageMap = new Map<number, PageTreeNode[]>();
-            const allNodes: PageTreeNode[] = data.data.map(p => ({
-                id: p.pageId.toString(),
-                title: p.title || "Untitled",
-                href: `/space/${spaceId}/view/${p.pageId}`,
-                type: p.type || "document",
-                canEdit: p.canEdit,
-                children: []
-            }));
-
-            allNodes.forEach(node => {
-                const parentId = data.data.find(p => p.pageId.toString() === node.id)?.parentId || 0;
-                if (parentId > 0) {
-                    if (!pageMap.has(parentId)) pageMap.set(parentId, []);
-                    pageMap.get(parentId)!.push(node);
-                }
-            });
-
-            const rootNodes = allNodes.filter(node => {
-                const parentId = data.data.find(p => p.pageId.toString() === node.id)?.parentId || 0;
-                if (parentId <= 0) {
-                    node.children = pageMap.get(parseInt(node.id)) || [];
-                    return true;
-                }
-                node.children = pageMap.get(parseInt(node.id)) || [];
-                return false;
-            });
-
-            setPages(rootNodes);
+    const pages = useMemo(() => {
+        const rows = data?.data ?? [];
+        const nodes = new Map<number, PageTreeNode>(rows.map(row => [row.pageId, {
+            id: String(row.pageId),
+            title: row.title || "Untitled",
+            href: `/space/${spaceId}/view/${row.pageId}`,
+            type: row.type || "document",
+            canEdit: row.canEdit,
+            children: [],
+        }]));
+        const roots: PageTreeNode[] = [];
+        for (const row of rows) {
+            const node = nodes.get(row.pageId)!;
+            const parent = nodes.get(row.parentId);
+            if (parent) parent.children!.push(node);
+            else roots.push(node);
         }
+        return roots;
     }, [data, spaceId]);
 
     useEffect(() => {
@@ -147,6 +131,10 @@ export default function Layout() {
         return () => media.removeEventListener("change", onChange);
     }, []);
 
+    useEffect(() => {
+        if (main.current) main.current.scrollTop = 0;
+    }, [pathname]);
+
     const resizeSidebar = (width: number) => {
         const clampedWidth = clampWidth(width);
         setSidebarWidth(clampedWidth);
@@ -154,13 +142,13 @@ export default function Layout() {
     };
 
     const handleAddPage = useCallback((parentId?: string) => {
-        if (spaceDetails?.data?.archivedAt) {
+        if (!spaceDetails?.data || spaceDetails.data.archivedAt) {
             return;
         }
         setIsMobileSidebarOpen(false);
         setAddPageParentId(parentId ? parseInt(parentId) : undefined);
         setIsAddPageOpen(true);
-    }, [spaceDetails?.data?.archivedAt]);
+    }, [spaceDetails?.data]);
 
     const handleDropPage = async (id: string, targetId: string, placement: PageDropPlacement) => {
         if (savingOrder.current || pagesLoading || !spaceDetails?.data || spaceDetails.data.archivedAt) return;
@@ -182,8 +170,6 @@ export default function Layout() {
             }
             if (destination > 0) setExpandedIds(ids => [...new Set([...ids, String(destination)])]);
             setPageChangeMessage(`Page moved ${placement === "inside" ? "under" : placement} ${target.title || "Untitled"}`);
-            fetchPages();
-            window.dispatchEvent(new CustomEvent(placement !== "inside" && sameParent ? "pages-reordered" : "pages-moved", { detail: { spaceId } }));
         } catch (error) {
             setOrderError(error instanceof Error ? error.message : "Unable to save page changes");
             fetchPages();
@@ -193,13 +179,7 @@ export default function Layout() {
         }
     };
 
-    const handlePageSelect = (id: string) => {
-        const node = data?.data.find(p => p.pageId.toString() === id);
-        if (node) {
-            setIsMobileSidebarOpen(false);
-            navigate(`/space/${spaceId}/view/${id}`);
-        }
-    };
+    const handlePageSelect = () => setIsMobileSidebarOpen(false);
 
     const handleToggleNode = (id: string) => {
         setExpandedIds(prev => 
@@ -208,10 +188,9 @@ export default function Layout() {
     };
 
     const handleCreatedPage = useCallback((id: number) => {
-        fetchPages();
         setIsAddPageOpen(false);
         navigate(`/edit/${spaceId}/${id}`);
-    }, [fetchPages, navigate, spaceId]);
+    }, [navigate, spaceId]);
 
     const isActive = (path: string) => {
         if (path === `/space/${spaceId}`) return pathname === path;
@@ -276,7 +255,7 @@ export default function Layout() {
                     type="button"
                     aria-label="Add page"
                     onClick={() => handleAddPage()}
-                    disabled={Boolean(spaceDetails?.data?.archivedAt)}
+                    disabled={!spaceDetails?.data || Boolean(spaceDetails.data.archivedAt)}
                     className="flex h-6 w-6 items-center justify-center rounded-md text-primary-700 transition-colors hover:bg-primary-100"
                     title={spaceDetails?.data?.archivedAt ? "Archived spaces are read-only" : "Add page"}
                 >
@@ -288,6 +267,9 @@ export default function Layout() {
                 {orderPending ? "Saving page changes" : pageChangeMessage}
             </p>
             {orderError && <p role="alert" className="px-3 py-2 text-xs text-red-700">{orderError}</p>}
+            {pagesError && <div role="alert" className="px-3 py-2 text-xs text-red-700">
+                Unable to refresh pages. <button type="button" className="underline" onClick={fetchPages}>Retry</button>
+            </div>}
 
             {/* Page Tree */}
             <div className="flex-1 min-h-0 overflow-y-auto">
@@ -320,37 +302,36 @@ export default function Layout() {
     return (
         <SpaceAddPageProvider openAddPage={handleAddPage}>
             <Dialog.Root open={isMobileSidebarOpen} onOpenChange={setIsMobileSidebarOpen}>
-                <SpaceLayout railActions={canDockSidebar ? pagesButton : <Dialog.Trigger>{pagesButton}</Dialog.Trigger>}>
-                    <div className="flex h-full min-h-0 w-full overflow-hidden">
-                        {canDockSidebar && sidebarOpen && (
-                            <aside ref={sidebar} id={sidebarId} aria-label="Space pages"
-                                className="relative flex shrink-0 flex-col border-r border-neutral-200 bg-white"
-                                style={{ width: sidebarWidth }}>
-                                {pageNavigation}
-                                <div role="separator" tabIndex={0} aria-label="Resize space pages" aria-orientation="vertical"
-                                    aria-valuemin={220} aria-valuemax={480} aria-valuenow={sidebarWidth}
-                                    className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none select-none outline-none hover:bg-primary-200 focus-visible:bg-primary-300 active:bg-primary-300"
-                                    onPointerDown={(event) => {
-                                        if (event.button !== 0) return;
-                                        event.currentTarget.setPointerCapture(event.pointerId);
-                                    }}
-                                    onPointerMove={(event) => {
-                                        if (!sidebar.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                                        resizeSidebar(event.clientX - sidebar.current.getBoundingClientRect().left);
-                                    }}
-                                    onKeyDown={(event) => {
-                                        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                                        event.preventDefault();
-                                        resizeSidebar(sidebarWidth + (event.key === "ArrowRight" ? 16 : -16));
-                                    }}
-                                />
-                            </aside>
-                        )}
-                        <main className="relative z-0 min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--background)]">
-                            <Outlet />
-                        </main>
-                    </div>
-                </SpaceLayout>
+                <WorkspaceRailActions>{canDockSidebar ? pagesButton : <Dialog.Trigger>{pagesButton}</Dialog.Trigger>}</WorkspaceRailActions>
+                <div className="flex h-full min-h-0 w-full overflow-hidden">
+                    {canDockSidebar && sidebarOpen && (
+                        <aside ref={sidebar} id={sidebarId} aria-label="Space pages"
+                            className="relative flex shrink-0 flex-col border-r border-neutral-200 bg-white"
+                            style={{ width: sidebarWidth }}>
+                            {pageNavigation}
+                            <div role="separator" tabIndex={0} aria-label="Resize space pages" aria-orientation="vertical"
+                                aria-valuemin={220} aria-valuemax={480} aria-valuenow={sidebarWidth}
+                                className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none select-none outline-none hover:bg-primary-200 focus-visible:bg-primary-300 active:bg-primary-300"
+                                onPointerDown={(event) => {
+                                    if (event.button !== 0) return;
+                                    event.currentTarget.setPointerCapture(event.pointerId);
+                                }}
+                                onPointerMove={(event) => {
+                                    if (!sidebar.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                                    resizeSidebar(event.clientX - sidebar.current.getBoundingClientRect().left);
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                                    event.preventDefault();
+                                    resizeSidebar(sidebarWidth + (event.key === "ArrowRight" ? 16 : -16));
+                                }}
+                            />
+                        </aside>
+                    )}
+                    <main ref={main} className="relative z-0 min-h-0 min-w-0 flex-1 overflow-y-auto bg-[var(--background)]">
+                        <Outlet />
+                    </main>
+                </div>
 
                 {!canDockSidebar && (
                     <Dialog.Content maxWidth="min(300px, calc(100vw - 48px))" aria-describedby={undefined}
@@ -374,7 +355,7 @@ export default function Layout() {
                 setIsOpen={setIsAddPageOpen}
                 spaceId={spaceId}
                 parentId={addPageParentId}
-                disabled={Boolean(spaceDetails?.data?.archivedAt)}
+                disabled={!spaceDetails?.data || Boolean(spaceDetails.data.archivedAt)}
                 disabledMessage="Archived spaces cannot create new pages until the space is unarchived."
                 editPage={handleCreatedPage}
             />

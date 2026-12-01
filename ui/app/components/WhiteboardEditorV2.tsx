@@ -1,3 +1,4 @@
+import { workspaceMutationSucceeded } from 'app/core/http/workspaceQueries';
 import WhiteboardHistoryV2 from './WhiteboardHistoryV2';
 import { DocumentTitle, updateTitle } from 'app/core/editor/textarea/DocumentTitle';
 import { whiteboardTitle, WHITEBOARD_TITLE_KEY } from 'app/core/whiteboard/v2/collaborativeTitle';
@@ -183,6 +184,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     updateEncoding: 'yjs-update-v1', update: uint8ArrayToBase64(new Uint8Array([0, 0])),
                     title: normalized, restoreGeneration: generation,
                 }, change.key, abort.signal)).then(receipt => {
+                    workspaceMutationSucceeded('POST', `editor/space/${encodeURIComponent(space)}/whiteboard/${encodeURIComponent(page)}/checkpoint`, { title: normalized });
                     if (pendingTitle.current === change) {
                         pendingTitle.current = null;
                         localStorage.removeItem(titleStorage.current);

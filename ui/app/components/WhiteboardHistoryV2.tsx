@@ -12,7 +12,7 @@ function requestScope(parent: AbortSignal) {
     if (parent.aborted) cancel();
     return { signal: abort.signal, dispose: () => { parent.removeEventListener('abort', cancel); cancel(); } };
 }
-export default function WhiteboardHistoryV2({ spaceId, pageId, canRestore, onRestored, signal }: { spaceId: string; pageId: string; canRestore: boolean; onRestored: () => void; signal?: AbortSignal }) {
+export default function WhiteboardHistoryV2({ spaceId, pageId, canRestore, onRestored, signal, publishedVersionId }: { spaceId: string; pageId: string; canRestore: boolean; onRestored: () => void; signal?: AbortSignal; publishedVersionId?: string }) {
     const base = boardUrl(spaceId, pageId);
     const [open, setOpen] = useState(false);
     const [versions, setVersions] = useState<Version[]>([]);
@@ -59,10 +59,10 @@ export default function WhiteboardHistoryV2({ spaceId, pageId, canRestore, onRes
         void jsonRequest<History>(`${base}/versions`, { signal: request.signal }).then(data => {
             if (request.signal.aborted || !isCurrent(session)) return;
             setVersions(data.versions); setCursor(data.nextBefore);
-            setSelected(pending.current?.versionId ?? data.versions[0]?.versionId ?? '');
+            setSelected(current => pending.current?.versionId ?? (data.versions.some(version => version.versionId === current) ? current : data.versions[0]?.versionId ?? ''));
         }).catch(e => { if (!request.signal.aborted && isCurrent(session)) setError(e.message); }).finally(() => { if (!request.signal.aborted && isCurrent(session)) setLoading(false); });
         return request.dispose;
-    }, [open, base, retry, signal]);
+    }, [open, base, retry, signal, publishedVersionId]);
     useEffect(() => {
         const session = renderedSession;
         if (!open || !selected || !isCurrent(session)) return;

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useDesktopLogout, useLogout } from "../core/auth/useLogout";
-import { Response, useGet } from "@http/hooks";
+import { Response, useWorkspaceGet } from "@http/hooks";
 import { Icon } from "@components/ui/Icon";
 import DocumentSearch from "./DocumentSearch";
 import type { TopbarMenuItem, TopbarUser } from "@components/primitives";
@@ -41,24 +41,8 @@ export default function WorkspaceRail({ actions }: { actions?: ReactNode }) {
     const pathname = useLocation().pathname;
     const desktopLogout = useDesktopLogout();
     const { logout, error: logoutError } = useLogout();
-    const [{ data: res }, fetchUser] = useGet<Response<UserInfo>>("profile/details");
-    const [{ data: notificationsData }, fetchNotifications] = useGet<Response<NotificationCounts>>("notifications/unread-count");
-
-    useEffect(() => {
-        fetchUser();
-        fetchNotifications();
-    }, [fetchUser, fetchNotifications, pathname]);
-
-    useEffect(() => {
-        const handleNotificationsChanged = () => {
-            fetchNotifications();
-        };
-
-        window.addEventListener("beskar:notifications-changed", handleNotificationsChanged);
-        return () => {
-            window.removeEventListener("beskar:notifications-changed", handleNotificationsChanged);
-        };
-    }, [fetchNotifications]);
+    const [{ data: res }] = useWorkspaceGet<Response<UserInfo>>("profile/details");
+    const [{ data: notificationsData }] = useWorkspaceGet<Response<NotificationCounts>>("notifications/unread-count");
 
     const notificationCount = Math.max(0, notificationsData?.data?.unread ?? 0);
 

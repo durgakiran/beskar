@@ -78,12 +78,14 @@ export function Editorheader({
 
     return (
         <Box
+            className="document-editor-header"
             style={{
                 borderBottom: "1px solid #e3e1e7",
                 backgroundColor: "#fbfafc",
             }}
         >
             <Flex
+                className="document-editor-heading"
                 align="center"
                 justify="between"
                 gap="4"
@@ -92,9 +94,9 @@ export function Editorheader({
                 wrap="wrap"
                 style={{ borderBottom: "1px solid #ece9ef" }}
             >
-                <Flex align="center" gap="2" wrap="wrap" style={{ minWidth: 0 }}>
+                <Flex className="document-editor-heading-path" align="center" gap="2" wrap="wrap" style={{ minWidth: 0 }}>
                     <FiFileText size={15} color="#605c67" />
-                    <Flex align="center" gap="2" wrap="wrap" style={{ minWidth: 0 }}>
+                    <Flex className="document-editor-heading-breadcrumb" align="center" gap="2" wrap="wrap" style={{ minWidth: 0 }}>
                         <Link
                             to={`/space/${spaceId}`}
                             className="max-w-[220px] truncate text-[13px] font-medium text-[#898492] hover:text-[#605c67]"
@@ -102,20 +104,22 @@ export function Editorheader({
                             {spaceName}
                         </Link>
                         <Text size="2" className="text-[#898492]">/</Text>
-                        <Text size="2" weight="medium" className="max-w-[220px] truncate text-[#221f26]">
+                        <Text size="2" weight="medium" className="document-editor-heading-title max-w-[220px] truncate text-[#221f26]">
                             {pageTitle}
                         </Text>
                     </Flex>
                 </Flex>
 
-                <Flex align="center" gap="3" wrap="wrap">
-                    <Flex align="center" gap="2">
+                <Flex className="document-editor-heading-actions" align="center" gap="3" wrap="wrap">
+                    <Flex className="document-editor-presence" align="center" gap="2" role="group"
+                        aria-label={collaborators.length ? `${collaborators.length} editing` : "Solo editing"}>
                         {visibleCollaborators.length ? (
                             <Flex align="center" style={{ marginRight: "4px" }}>
                                 {visibleCollaborators.map((collaborator, index) => (
                                     <HoverCard.Root key={collaborator.id} openDelay={120} closeDelay={100}>
                                         <HoverCard.Trigger>
                                             <span
+                                                className="document-editor-collaborator"
                                                 aria-label={`${collaborator.name} profile`}
                                                 style={{
                                                     position: "relative",
@@ -176,7 +180,7 @@ export function Editorheader({
                                 ))}
                             </Flex>
                         ) : null}
-                        <Text size="2" className="text-[#898492]">
+                        <Text size="2" className="document-editor-presence-label text-[#898492]">
                             {collaborators.length > 0
                                 ? `${collaborators.length} editing`
                                 : "Solo editing"}
