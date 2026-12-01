@@ -1,6 +1,6 @@
 
 import { useEffect, useState, useRef, useCallback, useId, useMemo } from "react";
-import { useLocation, useNavigate, useParams, Link, Outlet } from "react-router-dom";
+import { matchPath, useLocation, useNavigate, useParams, Link, Outlet } from "react-router-dom";
 import { FiHome, FiSettings, FiPlus, FiX } from "react-icons/fi";
 import { Dialog } from "@radix-ui/themes";
 import { Icon } from "@components/ui/Icon";
@@ -12,6 +12,7 @@ import AddPage from "@components/addPage";
 import { Response, useWorkspaceGet } from "@http/hooks";
 import { reorderPage, movePage } from "app/core/http/pageApiHandler";
 import { SpaceAddPageProvider } from "./SpaceAddPageContext";
+import "./spaceSidebar.css";
 
 interface IPageList {
     pageId: number;
@@ -40,6 +41,10 @@ export default function Layout() {
 function SpaceWorkspace({ spaceId }: { spaceId: string }) {
     const pathname = useLocation().pathname;
     const navigate = useNavigate();
+    const editingPath = matchPath("/edit/:spaceId/:page", pathname) || matchPath("/space/:spaceId/edit/:page", pathname)
+        ? pathname
+        : null;
+    const [openEditSidebarFor, setOpenEditSidebarFor] = useState<string | null>(null);
     
     const [sidebarWidth, setSidebarWidth] = useState(272);
     const sidebar = useRef<HTMLElement>(null);
@@ -132,6 +137,11 @@ function SpaceWorkspace({ spaceId }: { spaceId: string }) {
     }, []);
 
     useEffect(() => {
+        setOpenEditSidebarFor(null);
+        setIsMobileSidebarOpen(false);
+    }, [editingPath]);
+
+    useEffect(() => {
         if (main.current) main.current.scrollTop = 0;
     }, [pathname]);
 
@@ -197,7 +207,18 @@ function SpaceWorkspace({ spaceId }: { spaceId: string }) {
         return pathname.startsWith(path);
     };
 
-    const sidebarOpen = canDockSidebar ? !isSidebarCollapsed : isMobileSidebarOpen;
+    const sidebarOpen = canDockSidebar
+        ? (editingPath ? openEditSidebarFor === editingPath : !isSidebarCollapsed)
+        : isMobileSidebarOpen;
+    const toggleDockedSidebar = () => {
+        if (editingPath) {
+            setOpenEditSidebarFor(sidebarOpen ? null : editingPath);
+            return;
+        }
+
+        localStorage.setItem(sidebarPreferenceKey, String(!isSidebarCollapsed));
+        setIsSidebarCollapsed(!isSidebarCollapsed);
+    };
     const pagesButton = (
         <button type="button"
             className={cn(railButtonClass, sidebarOpen && railActiveClass)}
@@ -205,12 +226,9 @@ function SpaceWorkspace({ spaceId }: { spaceId: string }) {
             title={sidebarOpen ? "Hide space pages" : "Show space pages"}
             {...(canDockSidebar && {
                 "aria-expanded": sidebarOpen,
-                "aria-controls": sidebarOpen ? sidebarId : undefined,
+                "aria-controls": sidebarId,
             })}
-            onClick={canDockSidebar ? () => {
-                localStorage.setItem(sidebarPreferenceKey, String(!isSidebarCollapsed));
-                setIsSidebarCollapsed(!isSidebarCollapsed);
-            } : undefined}
+            onClick={canDockSidebar ? toggleDockedSidebar : undefined}
         >
             <Icon name="PanelLeft" className="h-5 w-5" strokeWidth={1.75} />
         </button>
@@ -304,10 +322,12 @@ function SpaceWorkspace({ spaceId }: { spaceId: string }) {
             <Dialog.Root open={isMobileSidebarOpen} onOpenChange={setIsMobileSidebarOpen}>
                 <WorkspaceRailActions>{canDockSidebar ? pagesButton : <Dialog.Trigger>{pagesButton}</Dialog.Trigger>}</WorkspaceRailActions>
                 <div className="flex h-full min-h-0 w-full overflow-hidden">
-                    {canDockSidebar && sidebarOpen && (
+                    {canDockSidebar && (
                         <aside ref={sidebar} id={sidebarId} aria-label="Space pages"
-                            className="relative flex shrink-0 flex-col border-r border-neutral-200 bg-white"
-                            style={{ width: sidebarWidth }}>
+                            aria-hidden={!sidebarOpen} inert={!sidebarOpen}
+                            data-state={sidebarOpen ? "open" : "closed"}
+                            className="space-pages-sidebar relative flex shrink-0 flex-col border-r border-neutral-200 bg-white"
+                            style={{ width: sidebarWidth, marginInlineStart: sidebarOpen ? 0 : -sidebarWidth }}>
                             {pageNavigation}
                             <div role="separator" tabIndex={0} aria-label="Resize space pages" aria-orientation="vertical"
                                 aria-valuemin={220} aria-valuemax={480} aria-valuenow={sidebarWidth}
@@ -335,7 +355,7 @@ function SpaceWorkspace({ spaceId }: { spaceId: string }) {
 
                 {!canDockSidebar && (
                     <Dialog.Content maxWidth="min(300px, calc(100vw - 48px))" aria-describedby={undefined}
-                        className="!fixed inset-y-0 left-0 !m-0 flex flex-col !rounded-none !p-0"
+                        className="space-pages-drawer !fixed inset-y-0 left-0 !m-0 flex flex-col !rounded-none !p-0"
                         onCloseAutoFocus={(event) => { if (isAddPageOpen) event.preventDefault(); }}>
                         <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-2">
                             <Dialog.Title className="!m-0 !text-sm">Space navigation</Dialog.Title>
