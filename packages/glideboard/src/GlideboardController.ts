@@ -25,6 +25,8 @@ import {
   type Vec2,
 } from '@durgakiran/glideline';
 import { bindGlideboardCollaboration } from './collaboration.js';
+import { bindBoardPreferences } from './boardPreferences.js';
+import type { GlideboardPreferenceStorage } from './boardPreferencesSync.js';
 import { createGlideboardEditorInstance } from './editor.js';
 import { GLIDEBOARD_ASSET_LIMITS } from './types.js';
 import type {
@@ -51,6 +53,7 @@ import { safeAwarenessEntries } from './collaboration/awareness.js';
 export type ConnectorPreset = 'line' | 'arrow' | 'double-arrow';
 export type ArrowheadStyle = 'none' | 'arrow';
 export type ArrowRouteStyle = 'curve' | 'ortho' | 'smart';
+export type BoardPanel = 'layers' | 'assets' | null;
 
 export interface GlideboardControllerOptions {
   sessionKey: string;
@@ -261,6 +264,9 @@ export class GlideboardController {
   readonly arrowPresetSignal;
   readonly arrowheadStartSignal;
   readonly arrowheadEndSignal;
+  readonly shapeToolSignal = signal('box');
+  readonly openPanelSignal = signal<BoardPanel>(null);
+  private persistCreationStylesGlobally = true;
 
   private readonly toolServer;
   private readonly domIdPrefix: string;
@@ -1135,8 +1141,18 @@ export class GlideboardController {
     this.setCurrentTool(this.eraserToolSignal.peek());
   }
 
+  bindPreferences(key: string, storage?: GlideboardPreferenceStorage): () => void {
+    this.persistCreationStylesGlobally = false;
+    const unbind = bindBoardPreferences(this, key, storage);
+    return () => {
+      unbind();
+      this.persistCreationStylesGlobally = true;
+    };
+  }
+
   setCreationStyleDefaults(props: Record<string, unknown>): void {
     this.editor.activeStyles.value = { ...this.editor.activeStyles.peek(), ...props };
+    if (!this.persistCreationStylesGlobally) return;
     const savedStyles = readCreationStyles(props);
     if (Object.keys(savedStyles).length === 0) return;
     try {

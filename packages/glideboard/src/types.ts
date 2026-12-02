@@ -311,6 +311,10 @@ export type GlideboardStrokeDiagnosticsHandler = (
 export interface GlideboardProps {
   /** Changing this value starts a new, isolated board session. */
   sessionKey?: string;
+  /** Stable browser-storage identity for the user and board, independent of sessionKey. */
+  preferencesKey?: string;
+  /** Optional account-backed storage for the board identified by preferencesKey. */
+  preferenceStorage?: import('./boardPreferencesSync.js').GlideboardPreferenceStorage;
   initialDocument?: GlideDocument | null;
   /** Required when initialDocument is provided; determines initial durability state. */
   initialDocumentDisposition?: InitialDocumentDisposition;

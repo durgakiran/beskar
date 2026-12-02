@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlideboardController } from './GlideboardController';
 import { Glideboard } from './Glideboard';
 import type { GlideboardAssetPlacementConfig, GlideboardHandle, GlideboardStrokeDiagnosticsHandler } from './types';
+import type { GlideboardPreferences } from './boardPreferences';
+import { mergeBoardPreferences } from './boardPreferencesSync';
 
 const capturedControllers = vi.hoisted(() => ({
   bySession: new Map<string, unknown>(),
@@ -128,6 +130,138 @@ describe('Glideboard board-scoped lifecycle', () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     delete (window as any)[DEBUG_API_KEY];
+  });
+
+  it('restores local choices for the same board and user after a session change', async () => {
+    const preferencesKey = 'lifecycle:preferences:owner:board-a';
+    const storageKey = `glideboard:preferences:v1:${preferencesKey}`;
+    const onDocumentChange = vi.fn();
+    const view = render(
+      <Glideboard sessionKey="draft-a" preferencesKey={preferencesKey} onDocumentChange={onDocumentChange} />,
+    );
+    await flushControllerCreation();
+    const first = controllerFor('draft-a');
+    const initialDocument = first.editor.serialize();
+    act(() => {
+      first.editor.snapping.updateSettings({ showGrid: false, snapToGrid: true, snapToObjects: false, gridSize: 32 });
+      first.editor.camera.setCamera({ x: 80, y: 40, z: 1.75 });
+      first.setCreationStyleDefaults({ pencilStrokeWidth: 'thick' });
+      first.setArrowRouteStyle('curve');
+      first.setConnectorPreset('double-arrow');
+      first.setCurrentTool('partial-eraser');
+      first.shapeToolSignal.value = 'ellipse';
+      first.openPanelSignal.value = 'layers';
+    });
+    expect(first.editor.serialize()).toEqual(initialDocument);
+
+    view.rerender(<Glideboard sessionKey="draft-b" preferencesKey="lifecycle:preferences:owner:board-b" />);
+    await flushControllerCreation();
+    const otherBoard = controllerFor('draft-b');
+    expect(otherBoard.editor.snapping.settings.peek()).toMatchObject({ showGrid: true, snapToGrid: false, gridSize: 16 });
+    expect(otherBoard.editor.camera.getCamera()).toEqual({ x: 0, y: 0, z: 1 });
+
+    view.rerender(<Glideboard sessionKey="guest-draft-a" preferencesKey="lifecycle:preferences:guest:board-a" />);
+    await flushControllerCreation();
+    expect(controllerFor('guest-draft-a').editor.snapping.settings.peek().showGrid).toBe(true);
+
+    view.rerender(<Glideboard sessionKey="restored-draft-a" preferencesKey={preferencesKey} />);
+    await flushControllerCreation();
+    const reopened = controllerFor('restored-draft-a');
+    expect(reopened.editor.snapping.settings.peek()).toMatchObject({ showGrid: false, snapToGrid: true, snapToObjects: false, gridSize: 32 });
+    expect(reopened.editor.camera.getCamera()).toEqual({ x: 80, y: 40, z: 1.75 });
+    expect(reopened.editor.activeStyles.peek().pencilStrokeWidth).toBe('thick');
+    expect(reopened.arrowRouteStyleSignal.peek()).toBe('curve');
+    expect(reopened.arrowPresetSignal.peek()).toBe('double-arrow');
+    expect(reopened.eraserToolSignal.peek()).toBe('partial-eraser');
+    expect(reopened.shapeToolSignal.peek()).toBe('ellipse');
+    expect(reopened.openPanelSignal.peek()).toBe('layers');
+    expect(onDocumentChange).not.toHaveBeenCalled();
+    localStorage.removeItem(storageKey);
+  });
+
+  it('retains the last page and a separate viewport for each page', async () => {
+    const preferencesKey = 'lifecycle:preferences:multiple-pages';
+    const view = render(<Glideboard sessionKey="pages-before" preferencesKey={preferencesKey} />);
+    await flushControllerCreation();
+    const { editor } = controllerFor('pages-before');
+    const firstPage = editor.getActivePageId();
+    editor.camera.setCamera({ x: 25, z: 1.5 });
+    let secondPage!: ReturnType<typeof editor.createPage>;
+    await act(async () => { secondPage = editor.createPage('Second page'); });
+    editor.camera.setCamera({ y: 50, z: 2 });
+    window.dispatchEvent(new Event('pagehide'));
+    view.rerender(
+      <Glideboard sessionKey="pages-after" preferencesKey={preferencesKey} initialDocument={editor.serialize()}
+        initialDocumentDisposition={{ kind: 'acknowledged-baseline' }} />,
+    );
+    await flushControllerCreation();
+    const reopened = controllerFor('pages-after').editor;
+    expect(reopened.getActivePageId()).toBe(secondPage);
+    expect(reopened.camera.getCamera()).toEqual({ x: 0, y: 50, z: 2 });
+    await act(async () => { reopened.setActivePage(firstPage); });
+    expect(reopened.camera.getCamera()).toEqual({ x: 25, y: 0, z: 1.5 });
+    view.unmount();
+    localStorage.removeItem(`glideboard:preferences:v1:${preferencesKey}`);
+  });
+
+  it('imports existing browser preferences and restores saved changes in a fresh browser session', async () => {
+    const preferencesKey = 'lifecycle:preferences:cloud';
+    const key = `glideboard:preferences:v1:${preferencesKey}`;
+    const legacy = { snapping: { showGrid: false, gridSize: 30 } };
+    localStorage.setItem(key, JSON.stringify(legacy));
+    let server: GlideboardPreferences | null = null;
+    const preferenceStorage = {
+      load: vi.fn(async () => server),
+      save: vi.fn(async (changes: GlideboardPreferences, initial?: GlideboardPreferences) => {
+        server = mergeBoardPreferences(server ?? initial ?? {}, changes);
+        return server;
+      }),
+    };
+    const view = render(<Glideboard sessionKey="original-browser" preferencesKey={preferencesKey} preferenceStorage={preferenceStorage} />);
+    await flushControllerCreation();
+    expect(preferenceStorage.save).toHaveBeenCalledExactlyOnceWith({}, legacy);
+    const { editor } = controllerFor('original-browser');
+    editor.snapping.updateSettings({ snapToGrid: true });
+    editor.camera.setCamera({ x: 50, z: 2 });
+    await advanceTimers(1000);
+    expect(preferenceStorage.save).toHaveBeenLastCalledWith({
+      snapping: { snapToGrid: true }, cameras: { 'page:default': { x: 50, y: 0, z: 2 } },
+    }, undefined);
+
+    view.unmount();
+    localStorage.removeItem(key);
+    render(<Glideboard sessionKey="second-browser" preferencesKey={preferencesKey} preferenceStorage={preferenceStorage} />);
+    await flushControllerCreation();
+    const reopened = controllerFor('second-browser').editor;
+    expect(reopened.snapping.settings.peek()).toMatchObject({ showGrid: false, gridSize: 30, snapToGrid: true });
+    expect(reopened.camera.getCamera()).toEqual({ x: 50, y: 0, z: 2 });
+    expect(preferenceStorage.save).toHaveBeenCalledTimes(2);
+    localStorage.removeItem(key);
+  });
+
+  it('replays offline changes without replacing unrelated server preferences', async () => {
+    const preferencesKey = 'lifecycle:preferences:offline';
+    const key = `glideboard:preferences:v1:${preferencesKey}`;
+    const server = { snapping: { gridSize: 42 } };
+    const preferenceStorage = {
+      load: vi.fn<() => Promise<GlideboardPreferences>>().mockRejectedValue(new Error('offline')),
+      save: vi.fn(async (changes: GlideboardPreferences) => mergeBoardPreferences(server, changes))
+        .mockRejectedValueOnce(new Error('offline')),
+    };
+    const view = render(<Glideboard sessionKey="offline-browser" preferencesKey={preferencesKey} preferenceStorage={preferenceStorage} />);
+    await flushControllerCreation();
+    controllerFor('offline-browser').editor.snapping.updateSettings({ snapToObjects: false });
+    expect(preferenceStorage.save).not.toHaveBeenCalled();
+    view.unmount();
+    await flushControllerCreation();
+
+    preferenceStorage.load.mockResolvedValue(server);
+    render(<Glideboard sessionKey="reconnected-browser" preferencesKey={preferencesKey} preferenceStorage={preferenceStorage} />);
+    await flushControllerCreation();
+    expect(preferenceStorage.save).toHaveBeenLastCalledWith({ snapping: { snapToObjects: false } }, undefined);
+    expect(controllerFor('reconnected-browser').editor.snapping.settings.peek())
+      .toMatchObject({ gridSize: 42, snapToObjects: false });
+    localStorage.removeItem(key);
   });
 
   it('forwards the checkpoint collection interval through the collaboration prop', async () => {
