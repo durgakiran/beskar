@@ -37,6 +37,31 @@ function makeStore(): GlideStore {
 }
 
 describe('atomic staged publication', () => {
+  it('refreshes the page list for page changes and reuses it for shape edits', () => {
+    const store = makeStore();
+    const original = store.getPageIds();
+    const defaultId = original[0]!;
+    const changes = vi.fn();
+    const stop = store.getPageIdsSignal().subscribe(changes);
+    changes.mockClear();
+
+    store.put([shape('first')]);
+    store.transact({ origin: 'user' }, tx => tx.update('first', record => ({ ...record, x: 42 })));
+    expect(store.getPageIds()).toBe(original);
+    expect(changes).not.toHaveBeenCalled();
+
+    store.put([{ kind: 'page', type: 'page', id: 'page:second', name: 'Second', index: 'z', meta: {} }]);
+    expect(store.getPageIds()).toEqual([defaultId, 'page:second']);
+    store.transact({ origin: 'user' }, tx => tx.update('page:second', record => ({ ...record, index: 'A' })));
+    expect(store.getPageIds()).toEqual(['page:second', defaultId]);
+    store.transact({ origin: 'user' }, tx => tx.update('page:second', record => ({ ...record, name: 'Renamed' })));
+    expect(changes).toHaveBeenCalledTimes(3);
+    store.transact({ origin: 'user' }, tx => tx.remove('page:second'));
+    expect(store.getPageIds()).toEqual([defaultId]);
+    expect(changes).toHaveBeenCalledTimes(4);
+    stop();
+  });
+
   it('checks references and the record limit when inserting a single shape on an existing page', () => {
     const schema = new GlideSchema({ maxRecords: 2 });
     schema.registerShapeUtil({ type: 'box', references: [{ path: '/props/target', targetKind: 'shape' }] });
