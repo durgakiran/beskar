@@ -429,6 +429,12 @@ export class GlideStore {
   private _assetUsers = new Map<AssetId, Set<string>>();
   private _shapeIdsSignal = signal<readonly ShapeId[]>(Object.freeze([]));
   private _shapeIdsReadonly = computed(() => this._shapeIdsSignal.value);
+  private _pageMembership = signal<ReadonlySet<PageId>>(new Set());
+  private _pageIdsSignal = computed(() => Object.freeze(Array.from(this._pageMembership.value)
+    .map(id => this._signals.get(id)!.value!)
+    .sort((left, right) => String(left['index']).localeCompare(String(right['index']))
+      || String(left['id']).localeCompare(String(right['id'])))
+    .map(record => record['id'] as PageId)));
   private _ephemeralIds = new Set<string>();
   private _versionSignal = signal(0);
   private _versionReadonly = computed(() => this._versionSignal.value);
@@ -460,6 +466,7 @@ export class GlideStore {
     const pageSignal = signal<StoreRecord | null>(defaultPage);
     this._signals.set(String(defaultPage['id']), pageSignal);
     this._readonlySignals.set(String(defaultPage['id']), computed(() => pageSignal.value));
+    this._pageMembership.value = new Set([defaultPage['id'] as PageId]);
   }
 
   get revision(): number { return this._versionSignal.peek(); }
@@ -478,6 +485,7 @@ export class GlideStore {
   }
 
   getShapeIdsSignal(): ReadonlySignal<readonly ShapeId[]> { return this._shapeIdsReadonly; }
+  getPageIdsSignal(): ReadonlySignal<readonly PageId[]> { return this._pageIdsSignal; }
   getVersionSignal(): ReadonlySignal<number> { return this._versionReadonly; }
   getEphemeralIds(): readonly string[] { return Object.freeze([...this._ephemeralIds]); }
 
@@ -563,12 +571,7 @@ export class GlideStore {
   }
 
   getPageIds(): readonly PageId[] {
-    return Object.freeze(Array.from(this._signals.values())
-      .map(recordSignal => recordSignal.peek())
-      .filter((record): record is StoreRecord => record?.['kind'] === 'page')
-      .sort((left, right) => String(left['index']).localeCompare(String(right['index']))
-        || String(left['id']).localeCompare(String(right['id'])))
-      .map(record => record['id'] as PageId));
+    return this._pageIdsSignal.peek();
   }
 
   getChildren(parentId: string): readonly StoreRecord[] {
@@ -858,6 +861,7 @@ export class GlideStore {
         }
         canonicalPublicationStarted = true;
         this._applyDerivedState(derived);
+        let pageMembership: Set<PageId> | undefined;
         for (const delta of deltas) {
           this._recordCount += Number(delta.after !== null) - Number(delta.before !== null);
           this._recordGenerations.set(delta.id, delta.afterGeneration);
@@ -871,7 +875,15 @@ export class GlideStore {
           }
           const writable = this._ensureSignal(delta.id);
           writable.value = delta.after;
+          const wasPage = delta.before?.['kind'] === 'page';
+          const isPage = delta.after?.['kind'] === 'page';
+          if (wasPage !== isPage) {
+            pageMembership ??= new Set(this._pageMembership.peek());
+            if (isPage) pageMembership.add(delta.id as PageId);
+            else pageMembership.delete(delta.id as PageId);
+          }
         }
+        if (pageMembership) this._pageMembership.value = pageMembership;
         this._versionSignal.value = revision;
       });
     } catch (error) {

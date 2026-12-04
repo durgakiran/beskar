@@ -440,10 +440,7 @@ export class GlideEditor {
       this.editingShapeId.value = session?.shapeId ?? null;
     });
     this.interactions.getVersionSignal().subscribe(() => this.textEditing.reconcile());
-    this._pageIdsSignal = computed(() => {
-      this.interactions.getVersionSignal().value;
-      return this._store.getPageIds();
-    });
+    this._pageIdsSignal = this._store.getPageIdsSignal();
     const currentPageShapes = computed(() => {
       this._store.getVersionSignal().value;
       this.interactions.getOverlayOrderVersionSignal().value;
