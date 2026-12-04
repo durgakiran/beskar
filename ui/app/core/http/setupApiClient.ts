@@ -1,4 +1,5 @@
 import { redirectToLogin } from '../auth/redirectToLogin';
+import { clearWorkspaceQueries, workspaceMutationSucceeded } from './workspaceQueries';
 
 /** Install before rendering so hooks, adapters, uploads and SSE share auth handling. */
 export function setupApiClient(onUnauthorized: () => void = redirectToLogin, options: { csrf?: boolean } = {}) {
@@ -12,6 +13,7 @@ export function setupApiClient(onUnauthorized: () => void = redirectToLogin, opt
         import.meta.env.VITE_IMAGE_SERVER_URL,
     ].filter(Boolean).map(base => new URL(base, pageUrl));
     let authenticationExpired = false;
+    let sessionToken: string | undefined;
     const csrfTokens = new Map<string, Promise<string | Response>>();
 
     const csrfToken = (origin: string) => {
@@ -84,7 +86,13 @@ export function setupApiClient(onUnauthorized: () => void = redirectToLogin, opt
                 signal?.throwIfAborted();
                 const token = session?.data?.csrfToken;
                 if (typeof token !== 'string' || !token) throw new Error('Missing session CSRF token');
-                if (!authenticationExpired) csrfTokens.set(url.origin, Promise.resolve(token));
+                if (!authenticationExpired) {
+                    const changed = sessionToken && sessionToken !== token;
+                    if (changed) csrfTokens.clear();
+                    sessionToken = token;
+                    csrfTokens.set(url.origin, Promise.resolve(token));
+                    if (changed) clearWorkspaceQueries(true);
+                }
             }
         }
         // Never replay a mutation. A later explicit retry can fetch a new token
@@ -92,11 +100,24 @@ export function setupApiClient(onUnauthorized: () => void = redirectToLogin, opt
         if (csrfOrigin && response.status === 403) csrfTokens.delete(csrfOrigin);
         if (applicationRequest && response.status === 401 && !authenticationExpired && !signal?.aborted) {
             authenticationExpired = true;
+            clearWorkspaceQueries();
             onUnauthorized();
+        }
+        if (response.ok && applicationRequest && url.pathname === '/auth/logout') clearWorkspaceQueries();
+        if (response.ok && applicationRequest && apiRequest && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+            const path = url.pathname.replace(/^\/api\/v[12]\//, '');
+            // Document publish and whiteboard title saves supply their scope directly.
+            if (path !== 'editor/publish' && !path.endsWith('/checkpoint')) {
+                let payload: Record<string, unknown> | undefined;
+                if (typeof init?.body === 'string' && path.startsWith('invite/user/')) {
+                    try { payload = JSON.parse(init.body) ?? undefined; } catch { /* Non-JSON request body. */ }
+                }
+                workspaceMutationSucceeded(method, path, payload);
+            }
         }
         return response;
     };
 
     // Desktop sign-in completes without reloading the application.
-    return () => { authenticationExpired = false; csrfTokens.clear(); };
+    return () => { authenticationExpired = false; sessionToken = undefined; csrfTokens.clear(); clearWorkspaceQueries(true); };
 }

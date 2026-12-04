@@ -2,7 +2,7 @@ import { CreateSpaceModal, SpaceCard, SpacesHeader } from "@components/primitive
 import { Button } from "@components/ui/Button";
 import { Icon } from "@components/ui/Icon";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet, usePost } from "@http/hooks";
+import { Response, useWorkspaceGet, usePost } from "@http/hooks";
 import { Flex, Spinner } from "@radix-ui/themes";
 import { useEffect, useState } from "react";
 
@@ -107,12 +107,8 @@ export default function Page() {
     const [toast, setToast] = useState<ToastState>(null);
     const [didSubmitCreate, setDidSubmitCreate] = useState(false);
 
-    const [{ isLoading: listLoading, errors: listErrors, data, response }, fetchData] = useGet<Response<SpaceListItem[]>>("space/list");
+    const [{ isLoading: listLoading, errors: listErrors, data, response }] = useWorkspaceGet<Response<SpaceListItem[]>>("space/list");
     const [{ isLoading: createLoading, data: createData, errors: createError }, createSpace] = usePost<Response<string>, CreateSpacePayload>("space/create");
-
-    useEffect(() => {
-        fetchData();
-    }, [fetchData]);
 
     useEffect(() => {
         if (!didSubmitCreate || createLoading) {
@@ -126,7 +122,6 @@ export default function Page() {
             setCreateDescription("");
             setIsCreateOpen(false);
             setToast({ tone: "success", message: "Space created successfully." });
-            fetchData();
             return;
         }
 
@@ -136,7 +131,7 @@ export default function Page() {
             setCreateErrorMessage(message);
             setToast({ tone: "error", message });
         }
-    }, [createData, createError, createLoading, didSubmitCreate, fetchData]);
+    }, [createData, createError, createLoading, didSubmitCreate]);
 
     useEffect(() => {
         if (!toast) {

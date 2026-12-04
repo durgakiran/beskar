@@ -3,7 +3,7 @@ import SettingsBreadcrumb from "@components/settings/SettingsBreadcrumb";
 import SettingsPageHeader from "@components/settings/SettingsPageHeader";
 import TransferOwnershipModal from "@components/settings/TransferOwnershipModal";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet, usePost } from "@http/hooks";
+import { Response, useWorkspaceGet, usePost } from "@http/hooks";
 import { Button, Spinner, TextField } from "@radix-ui/themes";
 import { spaceSettingsPaths } from "../../../../core/queries/space/settings";
 import type { SpaceMember, SpaceSettingsState } from "../types";
@@ -13,8 +13,8 @@ import {  useNavigate , useParams } from "react-router-dom";
 export default function Page() {
     const { spaceId } = useParams() as any;
     const navigate = useNavigate();
-    const [{ isLoading, data, errors }, fetchSettings] = useGet<Response<SpaceSettingsState>>(spaceSettingsPaths.settings(spaceId));
-    const [{ data: usersData }, fetchUsers] = useGet<Response<SpaceMember[]>>(spaceSettingsPaths.users(spaceId));
+    const [{ isLoading, data, errors }] = useWorkspaceGet<Response<SpaceSettingsState>>(spaceSettingsPaths.settings(spaceId));
+    const [{ data: usersData }] = useWorkspaceGet<Response<SpaceMember[]>>(spaceSettingsPaths.users(spaceId));
     const [{ data: archiveData, errors: archiveErrors, isLoading: archiveLoading }, archiveSpace] = usePost<Response<SpaceSettingsState>, Record<string, never>>(
         spaceSettingsPaths.archive(spaceId)
     );
@@ -32,22 +32,13 @@ export default function Page() {
     const [toast, setToast] = useState<{ type: "success" | "warning"; message: string } | null>(null);
 
     useEffect(() => {
-        fetchSettings();
-        fetchUsers();
-    }, [fetchSettings, fetchUsers]);
-
-    useEffect(() => {
-        if (archiveData || unarchiveData || transferData) {
-            fetchSettings();
-            fetchUsers();
-        }
         if (archiveData) setToast({ type: "success", message: "Space archived" });
         if (unarchiveData) setToast({ type: "success", message: "Space restored" });
         if (transferData) {
             setToast({ type: "success", message: "Ownership transferred" });
             setTransferOpen(false);
         }
-    }, [archiveData, unarchiveData, transferData, fetchSettings, fetchUsers]);
+    }, [archiveData, unarchiveData, transferData]);
 
     useEffect(() => {
         if (deleteData?.data?.deleted) {

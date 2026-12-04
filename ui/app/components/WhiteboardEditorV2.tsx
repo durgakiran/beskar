@@ -1,4 +1,6 @@
+import { workspaceMutationSucceeded } from 'app/core/http/workspaceQueries';
 import WhiteboardHistoryV2 from './WhiteboardHistoryV2';
+import { EditorPresence, type Collaborator } from 'app/core/editor/collaborators/EditorPresence';
 import { DocumentTitle, updateTitle } from 'app/core/editor/textarea/DocumentTitle';
 import { whiteboardTitle, WHITEBOARD_TITLE_KEY } from 'app/core/whiteboard/v2/collaborativeTitle';
 import { uint8ArrayToBase64 } from 'app/core/utils/base64';
@@ -59,7 +61,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
     const [accessDenied, setAccessDenied] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const busyRef = useRef(false);
-    const [peers, setPeers] = useState<string[]>([]);
+    const [peers, setPeers] = useState<Collaborator[]>([]);
     const pendingPublish = useRef<{ key: string; body: unknown } | null>(null);
     const titleStorage = useRef('');
     const boardRef = useCallback((handle: GlideboardHandle | null) => setBoard(handle), []);
@@ -183,6 +185,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     updateEncoding: 'yjs-update-v1', update: uint8ArrayToBase64(new Uint8Array([0, 0])),
                     title: normalized, restoreGeneration: generation,
                 }, change.key, abort.signal)).then(receipt => {
+                    workspaceMutationSucceeded('POST', `editor/space/${encodeURIComponent(space)}/whiteboard/${encodeURIComponent(page)}/checkpoint`, { title: normalized });
                     if (pendingTitle.current === change) {
                         pendingTitle.current = null;
                         localStorage.removeItem(titleStorage.current);
@@ -269,17 +272,22 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     }
                 });
             };
-            let visiblePeerNames: string[] | undefined;
+            let visiblePeers: Collaborator[] = [];
             const updatePeers = () => {
                 if (!active) return;
                 const states = provider.awareness.getStates();
-                const names = safeAwarenessEntries(states).map(({ user }) => user.name);
-                // Cursor motion also emits a presence change. Only update the
-                // header when the peer names it displays have changed.
-                const previousNames = visiblePeerNames;
-                if (names.length !== previousNames?.length || names.some((name, index) => name !== previousNames[index])) {
-                    visiblePeerNames = names;
-                    setPeers(names);
+                const peersById = new Map<string, Collaborator>();
+                for (const { user } of safeAwarenessEntries(states)) {
+                    if (!peersById.has(user.id)) peersById.set(user.id, user);
+                }
+                const peers = [...peersById.values()];
+                // Cursor motion emits awareness changes too. Render only when the roster changes.
+                if (peers.length !== visiblePeers.length || peers.some(({ id, name, color }, index) => {
+                    const previous = visiblePeers[index];
+                    return id !== previous.id || name !== previous.name || color !== previous.color;
+                })) {
+                    visiblePeers = peers;
+                    setPeers(peers);
                 }
                 const newer = [...states.entries()].some(([client, value]) => {
                     if (client === provider.awareness.clientID) return false;
@@ -428,7 +436,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                 className="whiteboard-title" disabled={busy || accessDenied}
                 onBlur={() => { void session.saveTitle().catch(e => setError(e.message)); }} />}
             <Text size="1" role="status">{titlePending ? 'Title unsaved' : status?.phase === 'clean' ? 'Saved' : status?.phase === 'saving' ? 'Saving…' : status?.phase === 'offline' ? 'Saved locally' : status?.phase === 'dirty' ? 'Unsaved' : 'Save error'}</Text>
-            <Text size="1" title={peers.join(', ')}>{Math.max(1, peers.length)} editing</Text>
+            {!accessDenied && <EditorPresence collaborators={peers} />}
             <WhiteboardHistoryV2 key={session.doc.guid} spaceId={space} pageId={page} signal={session.signal} canRestore={!accessDenied && !busy}
                 onRestored={() => {
                     if (activeSession.current !== session || session.signal.aborted) return;

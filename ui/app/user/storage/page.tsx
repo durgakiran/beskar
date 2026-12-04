@@ -1,18 +1,14 @@
 
 import { QuotaNotice, QuotaStatCard, QuotaUsageMeter } from "@components/quota/QuotaUI";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet } from "@http/hooks";
+import { Response, useWorkspaceGet } from "@http/hooks";
 import { Flex, Heading, Spinner, Text } from "@radix-ui/themes";
 import { useEffect, useMemo, useState } from "react";
 import { AccountUsageSummary, formatBytes, formatPercent, formatPlanLabel, getUsageTone, quotaPaths } from "../../core/queries/quota";
 
 export default function Page() {
-    const [{ data, errors, isLoading, response }, fetchData] = useGet<Response<AccountUsageSummary>>(quotaPaths.account());
+    const [{ data, errors, isLoading, response }] = useWorkspaceGet<Response<AccountUsageSummary>>(quotaPaths.account());
     const [toast, setToast] = useState<{ type: "warning"; message: string } | null>(null);
-
-    useEffect(() => {
-        fetchData();
-    }, [fetchData]);
 
     useEffect(() => {
         if (errors) {

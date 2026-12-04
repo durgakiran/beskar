@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { Flex, Spinner, Button, Heading, Text, Card } from '@radix-ui/themes';
+import { clearWorkspaceQueries, revalidateWorkspaceQueries } from '../http/workspaceQueries';
 
 // @ts-ignore
 import { Events } from '@wailsio/runtime';
@@ -8,7 +8,6 @@ import { Events } from '@wailsio/runtime';
 import { GetStatus, IsAuthenticated, Login } from '../../../wailsjs/beskar/desktop/auth/uiauthservice';
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
-  const location = useLocation();
   const [status, setStatus] = useState<'loading' | 'ok' | 'unauthenticated'>('loading');
 
   const [authMessage, setAuthMessage] = useState('');
@@ -31,14 +30,18 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     };
     const completedLogin = () => { setIsLoggingIn(false); void refreshStatus(); };
     const cancelReady = Events.On('auth:ready', completedLogin);
-    const cancelLogout = Events.On('auth:logout', completedLogin);
+    const cancelLogout = Events.On('auth:logout', () => { clearWorkspaceQueries(); completedLogin(); });
     const cancelStatus = Events.On('auth:status', () => { void refreshStatus(); });
+    window.addEventListener('focus', revalidateWorkspaceQueries);
+    window.addEventListener('online', revalidateWorkspaceQueries);
     void refreshStatus();
     return () => {
+      window.removeEventListener('focus', revalidateWorkspaceQueries);
+      window.removeEventListener('online', revalidateWorkspaceQueries);
       active = false;
       cancelReady?.(); cancelLogout?.(); cancelStatus?.();
     };
-  }, [location.pathname]);
+  }, []);
 
   const pendingLogin = useRef<ReturnType<typeof Login> | null>(null);
 

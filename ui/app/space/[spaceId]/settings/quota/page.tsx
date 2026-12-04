@@ -5,19 +5,15 @@ import { QuotaNotice, QuotaStatCard, QuotaUsageMeter } from "@components/quota/Q
 import SettingsBreadcrumb from "@components/settings/SettingsBreadcrumb";
 import SettingsPageHeader from "@components/settings/SettingsPageHeader";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet } from "@http/hooks";
+import { Response, useWorkspaceGet } from "@http/hooks";
 import { Spinner } from "@radix-ui/themes";
 import { useEffect, useMemo, useState } from "react";
 import { SpaceUsageSummary, formatBytes, formatPercent, formatPlanLabel, getUsageTone, quotaPaths } from "../../../../core/queries/quota";
 
 export default function Page() {
     const { spaceId } = useParams() as any;
-    const [{ isLoading, data, errors, response }, fetchQuota] = useGet<Response<SpaceUsageSummary>>(quotaPaths.space(spaceId));
+    const [{ isLoading, data, errors, response }] = useWorkspaceGet<Response<SpaceUsageSummary>>(quotaPaths.space(spaceId));
     const [toast, setToast] = useState<{ type: "warning"; message: string } | null>(null);
-
-    useEffect(() => {
-        fetchQuota();
-    }, [fetchQuota]);
 
     useEffect(() => {
         if (errors) {
