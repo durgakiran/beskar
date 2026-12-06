@@ -1,0 +1,210 @@
+.beskar-whiteboard {
+  --panel-toggle-inset: 12px;
+  --panel-toggle-bottom: 12px;
+  --panel-toggle-size: 32px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
+
+/* Both native control containers share one grid and one drawing rail. */
+.beskar-whiteboard [data-glideboard-role="toolbar"] {
+  --settings-inset: var(--toolbar-settings-inset, 0px);
+  --rail-clearance: max(0px, calc(var(--navigation-rail-clearance, 0px) - var(--settings-inset)));
+  --tool-size: clamp(14px, calc((100cqh - 65px - var(--rail-clearance) - var(--settings-inset)) / var(--tool-rows, 13)), 32px);
+  --surface: var(--color-panel-solid, white);
+  --shadow: 0 2px 10px #0002;
+  display: grid;
+  grid-template-columns: max(calc((100% - 104px) / 2), calc(var(--navigation-width, 0px) + 10px))
+    32px 8px 32px 32px 1fr;
+  grid-template-rows:
+    minmax(44px, 1fr)
+    [select] var(--tool-size) [hand] var(--tool-size) [tools-divider] 7px
+    [shapes] var(--tool-size) [arrows] var(--tool-size)
+    [text] var(--tool-size) [sticky] var(--tool-size) [frame] var(--tool-size)
+    [draw] var(--tool-size) [bucket] var(--tool-size) [eraser] var(--tool-size)
+    [undo] var(--tool-size) [redo] var(--tool-size)
+    [image-divider] 7px [image] var(--tool-size) [pdf] var(--pdf-row-size, 0px)
+    [rail-end] minmax(var(--rail-clearance), 1fr) [settings] 32px;
+  padding: 8px 12px calc(12px + var(--settings-inset));
+  box-sizing: border-box;
+  align-items: center;
+  reading-flow: grid-rows;
+}
+
+.beskar-whiteboard [data-glideboard-role="toolbar"]:has(.pdf-import-trigger) {
+  --tool-rows: 14;
+  --pdf-row-size: var(--tool-size);
+}
+
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"]:has(> [data-glideboard-tool="eraser"]),
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] { display: contents !important; }
+
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"]::before {
+  content: "";
+  grid-area: select / 1 / rail-end / -1;
+  justify-self: start;
+  align-self: stretch;
+  width: 40px;
+  margin-block: -4px;
+  background: var(--surface);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"]::after,
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > [data-glideboard-tool="import-image"] + [data-glideboard-role="toolbar-separator"] {
+  content: "";
+  grid-column: 1 / -1;
+  justify-self: start;
+  width: 24px !important;
+  height: 1px !important;
+  margin: 0 0 0 8px !important;
+  background: var(--gray-6, #ccc);
+  pointer-events: none;
+}
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"]::after { grid-row: tools-divider; }
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > [data-glideboard-tool="import-image"] + [data-glideboard-role="toolbar-separator"] {
+  display: block !important;
+  grid-row: image-divider;
+}
+
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > :is(button, div:has(> button)),
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > :is(
+  [data-glideboard-tool="undo"], [data-glideboard-tool="redo"], [data-glideboard-tool="import-image"], .pdf-import-trigger
+) {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-left: 4px;
+  pointer-events: auto;
+}
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > button,
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > div > button,
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > :is(
+  [data-glideboard-tool="undo"], [data-glideboard-tool="redo"], [data-glideboard-tool="import-image"], .pdf-import-trigger
+) { height: var(--tool-size) !important; }
+
+.beskar-whiteboard [data-glideboard-tool="select"] { grid-row: select; }
+.beskar-whiteboard [data-glideboard-tool="hand"] { grid-row: hand; }
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > :has(> [data-glideboard-control="shape-picker"]) { grid-row: shapes; }
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > :has(> [data-glideboard-control="arrow-picker"]) { grid-row: arrows; }
+.beskar-whiteboard [data-glideboard-tool="text"] { grid-row: text; }
+.beskar-whiteboard [data-glideboard-tool="sticky-note"] { grid-row: sticky; }
+.beskar-whiteboard [data-glideboard-tool="frame"] { grid-row: frame; }
+.beskar-whiteboard .draw-tools-trigger { grid-row: draw; }
+.beskar-whiteboard .bucket-fill-trigger { grid-row: bucket; }
+.beskar-whiteboard [data-glideboard-tool="eraser"] { grid-row: eraser; }
+.beskar-whiteboard [data-glideboard-tool="undo"] { grid-row: undo; }
+.beskar-whiteboard [data-glideboard-tool="redo"] { grid-row: redo; }
+.beskar-whiteboard [data-glideboard-tool="import-image"] { grid-row: image; }
+.beskar-whiteboard .pdf-import-trigger { grid-row: pdf; }
+
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > *,
+.beskar-whiteboard [data-glideboard-role="toolbar-tools"] > :is(
+  [data-glideboard-tool="draw"],
+  [data-glideboard-tool="pencil"], [data-glideboard-tool="highlighter"]
+) { display: none !important; }
+
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > :is(
+  [data-glideboard-tool="undo"], [data-glideboard-tool="redo"], [data-glideboard-tool="import-image"], .pdf-import-trigger
+) { display: flex !important; }
+
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > :is(
+  [data-glideboard-tool="snap-to-grid"],
+  [data-glideboard-tool="snap-to-objects"]
+) {
+  display: flex !important;
+  pointer-events: auto;
+  grid-row: settings;
+}
+
+.draw-tools-trigger, .draw-tools-picker button, .bucket-fill-trigger, .pdf-import-trigger {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--gray-11);
+  cursor: pointer;
+}
+
+.draw-tools-trigger[data-isactive="true"],
+.draw-tools-picker button[data-isactive="true"],
+.bucket-fill-trigger[data-isactive="true"] {
+  color: var(--accent-11);
+}
+
+.rt-PopoverContent.draw-tools-picker {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--color-panel-solid, white);
+  border: 1px solid var(--gray-6);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px #0002;
+}
+
+.beskar-whiteboard [data-glideboard-role="toolbar"]::before {
+  content: "";
+  grid-area: settings / 2 / span 1 / 6;
+  align-self: stretch;
+  margin: -4px;
+  background: var(--surface);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+/* Divider between background and snapping settings. */
+.beskar-whiteboard [data-glideboard-role="toolbar"]::after {
+  content: "";
+  grid-area: settings / 3;
+  justify-self: center;
+  height: 22px;
+  border-left: 1px solid #ccc;
+}
+
+.beskar-whiteboard [data-glideboard-tool="snap-to-grid"] { grid-column: 4; }
+.beskar-whiteboard [data-glideboard-tool="snap-to-objects"] { grid-column: 5; }
+.beskar-whiteboard [data-glideboard-role="statusbar"] { bottom: 56px !important; }
+
+@media (max-width: 600px) {
+  .beskar-whiteboard :is([data-glideboard-role="shape-picker"], [data-glideboard-role="arrow-picker"]) {
+    position: fixed !important;
+    left: 60px !important;
+    top: 50% !important;
+    transform: translateY(-50%);
+  }
+}
+
+
+/* Keep existing panel toggles available on the opposite edge of the canvas. */
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > :is(
+  [data-glideboard-tool="layers"], [data-glideboard-tool="assets"]
+) {
+  display: flex !important;
+  position: absolute !important;
+  right: var(--panel-toggle-inset);
+  bottom: var(--panel-toggle-bottom);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+.beskar-whiteboard [data-glideboard-role="toolbar-actions"] > [data-glideboard-tool="assets"] { right: 50px; }
+
+.beskar-whiteboard [data-glideboard-role="layers-panel"] {
+  --layers-panel-bottom: calc(var(--panel-toggle-bottom) + var(--panel-toggle-size) + 8px);
+  inset: auto var(--panel-toggle-inset) var(--layers-panel-bottom) auto !important;
+  width: min(280px, calc(100% - 76px)) !important;
+  height: min(440px, calc(100% - var(--layers-panel-bottom) - 12px));
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  .beskar-whiteboard { --panel-toggle-bottom: 98px; }
+}

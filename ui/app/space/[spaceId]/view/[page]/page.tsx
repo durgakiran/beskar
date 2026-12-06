@@ -189,7 +189,7 @@ export default function Page() {
             if (downloadRequest.current === request) downloadRequest.current = null;
         }
     };
-    const downloadActions = publishedBoard ? (["svg", "png"] as const).map(format => ({
+    const downloadActions = publishedBoard ? (["svg", "png", "pdf"] as const).map(format => ({
         label: `Download as ${format.toUpperCase()}`,
         disabled: Boolean(downloadStatus && !downloadStatus.failed) || (format === "png" && !publishedBoard.preview),
         onSelect: () => void onDownloadWhiteboard(format),

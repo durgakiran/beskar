@@ -1,8 +1,9 @@
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { securityPolicyPlugin } from './security-policy';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { existsSync } from 'node:fs';
+import { readFile, readdir } from 'node:fs/promises';
 
 // Docker's /packages/editor contains the PDF-only build. Its main editor and
 // styles come from node_modules (optionally overlaid by builder-local-packages).
@@ -18,8 +19,40 @@ const hasWorkspaceWhiteboard = [
   path.join(workspaceDrawingDist, 'index.js'),
 ].every(file => existsSync(file));
 
+function pdfAssets(): Plugin {
+  const directories = ['cmaps', 'iccs', 'standard_fonts', 'wasm'];
+  const assets = Promise.all(directories.map(async (directory) => {
+    const root = new URL(`./node_modules/pdfjs-dist/${directory}/`, import.meta.url);
+    return (await readdir(root, { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map(({ name }) => [`/pdf-assets/${directory}/${name}`, new URL(name, root)] as const);
+  })).then((entries) => new Map(entries.flat()));
+
+  return {
+    name: 'whiteboard-pdf-assets',
+    async configureServer(server) {
+      const files = await assets;
+      server.middlewares.use(async (request, response, next) => {
+        const url = files.get(request.url?.split('?')[0]);
+        if (!url || request.method !== 'GET') return next();
+        try {
+          response.setHeader('Content-Type', url.pathname.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream');
+          response.end(await readFile(url));
+        } catch (error) {
+          next(error);
+        }
+      });
+    },
+    async generateBundle() {
+      for (const [assetPath, url] of await assets) {
+        this.emitFile({ type: 'asset', fileName: assetPath.slice(1), source: await readFile(url) });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), securityPolicyPlugin(mode === 'desktop', loadEnv(mode, process.cwd(), 'VITE_'))],
+  plugins: [react(), pdfAssets(), securityPolicyPlugin(mode === 'desktop', loadEnv(mode, process.cwd(), 'VITE_'))],
   // Desktop API requests use the native proxy and its runtime server config.
   ...(mode === 'desktop' ? {
     define: Object.fromEntries([

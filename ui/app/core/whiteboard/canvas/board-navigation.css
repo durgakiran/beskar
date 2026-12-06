@@ -1,0 +1,106 @@
+.beskar-whiteboard [data-glideboard-role="app"] {
+  --navigation-inset: 12px;
+  --navigation-max-width: 208px;
+  --navigation-max-height: 132px;
+  --navigation-width: clamp(132px, 31%, var(--navigation-max-width));
+  --navigation-row-height: clamp(28px, 5dvh, 36px);
+  --minimap-expanded-height: clamp(36px, min(12dvw, 15dvh),
+    calc(var(--navigation-max-height) - var(--navigation-row-height)));
+  --minimap-height: 0px;
+  --navigation-height: calc(var(--navigation-row-height) + var(--minimap-height));
+  --navigation-rail-clearance: max(0px,
+    calc(var(--navigation-inset) + var(--navigation-row-height) + var(--minimap-expanded-height) + 10px - 44px));
+}
+
+/* Glideboard removes the minimap during an edit and restores it after its idle delay. */
+.beskar-whiteboard [data-glideboard-role="app"]:has([data-glideboard-role="minimap"]):not(:has(.minimap-toggle[aria-expanded="false"])) {
+  --minimap-height: var(--minimap-expanded-height);
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"] {
+  right: auto !important;
+  left: var(--navigation-inset);
+  bottom: calc(var(--navigation-inset) + var(--minimap-height)) !important;
+  width: var(--navigation-width);
+  height: var(--navigation-row-height);
+  box-sizing: border-box;
+  justify-content: space-between;
+  gap: 1px !important;
+  padding: 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--minimap-height));
+  z-index: -1;
+  border: 1px solid var(--gray-a5);
+  border-radius: 12px;
+  background: var(--color-panel-solid);
+  box-shadow: 0 2px 10px #0002;
+  pointer-events: none;
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"] > div {
+  display: none;
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"] > button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100% !important;
+  border-radius: 7px !important;
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"] > [data-glideboard-control="zoom-pct"] {
+  flex-grow: 1.65;
+}
+
+.beskar-whiteboard [data-glideboard-role="zoom-widget"] > button:hover {
+  background: var(--gray-a3) !important;
+}
+
+.minimap-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gray-11);
+  cursor: pointer;
+}
+
+.beskar-whiteboard [data-glideboard-role="minimap"] {
+  right: auto !important;
+  left: calc(var(--navigation-inset) + 5px);
+  bottom: calc(var(--navigation-inset) + 5px) !important;
+  z-index: 51 !important;
+  width: calc(var(--navigation-width) - 10px) !important;
+  height: calc(var(--minimap-height) - 5px) !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: var(--gray-a3) !important;
+  box-shadow: none !important;
+}
+
+.beskar-whiteboard [data-glideboard-role="app"]:has(.minimap-toggle[aria-expanded="false"]) [data-glideboard-role="minimap"] {
+  display: none;
+}
+
+.beskar-whiteboard [data-glideboard-role="statusbar"] {
+  /* Keep the usual center position when it clears the panel. */
+  left: max(calc(50% - 138px), calc(var(--navigation-inset) + var(--navigation-width) + 10px)) !important;
+  max-width: calc(100% - var(--navigation-width) - 2 * var(--navigation-inset) - 10px);
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: none !important;
+}
+
+.beskar-whiteboard [data-glideboard-role="back-to-content"] {
+  bottom: max(72px, calc(var(--navigation-inset) + var(--navigation-height) + 10px)) !important;
+}
