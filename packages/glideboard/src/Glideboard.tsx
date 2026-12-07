@@ -92,6 +92,7 @@ function MountedGlideboardSession({
   const collaborationBootstrapRevision = collaboration?.bootstrapRevision;
   const checkpointIntervalMs = collaboration?.checkpointIntervalMs;
   const checkpointOnDemand = collaboration?.checkpointOnDemand;
+  const allowUnavailableShape = collaboration?.allowUnavailableShape;
 
   React.useEffect(() => {
     if (!collaborationDoc) return;
@@ -116,8 +117,10 @@ function MountedGlideboardSession({
       bootstrapRevision: collaborationBootstrapRevision,
       checkpointIntervalMs,
       checkpointOnDemand,
+      allowUnavailableShape,
     });
   }, [
+    allowUnavailableShape,
     checkpointIntervalMs,
     checkpointOnDemand,
     collaborationBoardIdentity,

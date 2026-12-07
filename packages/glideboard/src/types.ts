@@ -81,6 +81,8 @@ export interface GlideboardCollaborationConfig {
   checkpointIntervalMs?: number;
   /** Encode the full document only when an exact projection is requested. */
   checkpointOnDemand?: boolean;
+  /** Shape types this host can preserve as opaque records while their plugins are unavailable. */
+  allowUnavailableShape?: (type: string) => boolean;
 }
 
 export type InitialDocumentDisposition =
@@ -329,7 +331,7 @@ export interface GlideboardShapeLibraryEntry {
   /** Preview image URL supplied by the host. */
   readonly preview: string;
   /** Resolve the editable placement definition only when requested. */
-  readonly loadFragment: () => Promise<PortableBoardFragment>;
+  readonly loadFragment: (signal?: AbortSignal) => Promise<PortableBoardFragment>;
 }
 
 export interface GlideboardShapeLibrary {

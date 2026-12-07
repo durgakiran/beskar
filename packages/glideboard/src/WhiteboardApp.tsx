@@ -440,7 +440,7 @@ export function WhiteboardApp({
       try {
         const fragment = JSON.parse(privateFragment || text.slice(PORTABLE_CLIPBOARD_PREFIX.length));
         void controller.pastePortableFragment(fragment).catch(error => {
-          console.warn('[Glideboard] Unable to paste portable clipboard data', error);
+          addImportNotice('Could not paste shapes', error);
         });
       } catch (error) {
         console.warn('[Glideboard] Invalid portable clipboard data', error);

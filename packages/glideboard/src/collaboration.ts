@@ -199,7 +199,7 @@ function applyFullProjection(
   records: Y.Map<Y.Map<unknown>>,
   capability: MutationCapability,
 ): void {
-  const nextRecords = materializeRecords(records).map(cloneRecord);
+  const nextRecords = materializeRecords(records).map(record => editor.schema.migrateRuntimeRecord(cloneRecord(record)));
   const nextIds = new Set(nextRecords.map(record => String(record.id ?? '')));
   const removeIds = editor.serialize().records
     .map(record => String(record.id ?? ''))
@@ -208,6 +208,29 @@ function applyFullProjection(
     for (const id of removeIds) tx.remove(id);
     for (const record of nextRecords) tx.upsert(record);
   });
+}
+
+/** Inspect persisted shape versions before attaching an editor to this Yjs document. */
+export function readCollaborationShapeVersions(doc: Y.Doc): ReadonlyMap<string, number> {
+  const metadata = doc.getMap<{ shapes?: Record<string, number> }>(META_KEY).get('documentSchema');
+  const versions = new Map(Object.entries(metadata?.shapes ?? {}));
+  const add = (kind: unknown, type: unknown, version: unknown) => {
+    if (kind === 'shape' && typeof type === 'string' && typeof version === 'number') {
+      versions.set(type, Math.max(versions.get(type) ?? 0, version));
+    }
+  };
+  const records = doc.getMap<Y.Map<unknown>>(RECORDS_KEY);
+  for (const record of records.values()) {
+    if (record instanceof Y.Map && record.get(TOMBSTONE_KEY) !== true) {
+      add(record.get('kind'), record.get('type'), record.get('schemaVersion'));
+    }
+  }
+  if (!records.size) {
+    for (const record of doc.getMap<AnyRecord>(LEGACY_RECORDS_KEY).values()) {
+      add(record.kind, record.type, record.schemaVersion);
+    }
+  }
+  return versions;
 }
 
 function providerIsReady(config: GlideboardCollaborationConfig): boolean {
@@ -266,7 +289,8 @@ export function bindGlideboardCollaboration(
     if (requiredSchema) {
       const supports = requiredSchema.storeVersion <= localDocumentSchema.storeVersion
         && Object.entries(requiredSchema.shapes ?? {}).every(([type, version]) =>
-          (localDocumentSchema.shapes[type] ?? -1) >= Number(version))
+          editor.schema.isRenderableShape({ kind: 'shape', type, schemaVersion: Number(version) })
+            || config.allowUnavailableShape?.(type))
         && Object.entries(requiredSchema.bindings ?? {}).every(([type, version]) =>
           (localDocumentSchema.bindings[type] ?? -1) >= Number(version));
       if (!supports) {

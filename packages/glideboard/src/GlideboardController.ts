@@ -1393,9 +1393,6 @@ export class GlideboardController {
     options: import('./types.js').GlideboardPastePortableFragmentOptions = {},
   ): Promise<ShapeId[]> {
     this.assertAssetIngress();
-    if (!this.assetStorage?.materializePortableAsset) {
-      throw new Error('Glideboard: portable paste requires a compensating asset materialization hook.');
-    }
     const operation = new AbortController();
     return this.trackAssetOperation(
       this.pastePortableFragmentAt(fragment, options.point, this.captureAssetDestination(), operation.signal),
@@ -1410,19 +1407,13 @@ export class GlideboardController {
     this.assertAssetIngress();
     const destination = this.captureAssetDestination();
     signal.throwIfAborted();
-    const fragment = await entry.loadFragment();
+    const fragment = await entry.loadFragment(signal);
     this.assertAssetIngress();
     this.assertAssetDestination(destination, signal);
     if (destination.pageId !== this.editor.getActivePageId()) throw createAbortError();
 
     validatePortableBoardFragmentStructure(fragment);
     if (fragment.rootIds.length === 0) throw new Error('This library shape is empty.');
-    for (const record of fragment.records) {
-      if (record.kind === 'shape') this.editor.getShapeUtil(String(record.type));
-      if (record.kind === 'binding' && !this.editor.getBindingUtil(String(record.type))) {
-        throw new Error(`Unsupported binding type "${record.type}".`);
-      }
-    }
     const { x, y, w, h } = destination.viewport;
     const center = point ?? { x: x + w / 2, y: y + h / 2 };
     const origin = { x: center.x - fragment.sourceBounds.w / 2, y: center.y - fragment.sourceBounds.h / 2 };
