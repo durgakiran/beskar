@@ -13,6 +13,8 @@ export {
 export type { GlideboardControllerOptions, GlideboardDisposeOptions } from './GlideboardController.js';
 export type {
   GlideboardProps,
+  GlideboardShapeLibrary,
+  GlideboardShapeLibraryEntry,
   GlideboardHandle,
   GlideboardExportSvgOptions,
   GlideboardDocumentChangeContext,

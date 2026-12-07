@@ -15,6 +15,8 @@ interface MountedGlideboardSessionProps extends GlideboardProps {
   forwardedRef: React.ForwardedRef<GlideboardHandle>;
 }
 
+const emptyShapeLibraryCatalog = Object.freeze([]);
+
 const logStrokeDiagnostics: GlideboardStrokeDiagnosticsHandler = batch => {
   console.info('[Glideboard stroke diagnostics]', batch);
 };
@@ -25,6 +27,7 @@ function MountedGlideboardSession({
   collaboration,
   readOnly = false,
   assetLibraryProvider,
+  shapeLibraryCatalog = emptyShapeLibraryCatalog,
   toolbarLayout = 'split',
   onDocumentChange,
   onStrokeDiagnostics,
@@ -38,6 +41,7 @@ function MountedGlideboardSession({
     get checkpoints() {
       return controller.getCollaborationCheckpoints();
     },
+    getShapeLibraries: () => shapeLibraryCatalog,
     serialize: () => controller.editor.serialize(),
     replaceDocument: (document) => controller.replaceDocument(document),
     getPages: () => controller.editor.getPageIds().map(id => controller.editor.getPage(id)!),
@@ -68,7 +72,7 @@ function MountedGlideboardSession({
     getPendingAssetCount: () => controller.getPendingAssetCount(),
     captureProjectionTarget: () => controller.captureProjectionTarget(),
     flush: () => controller.flush(),
-  }), [controller]);
+  }), [controller, shapeLibraryCatalog]);
 
   React.useEffect(() => {
     // Callback identity is live configuration, not session identity.

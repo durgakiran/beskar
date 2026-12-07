@@ -322,6 +322,22 @@ export type GlideboardStrokeDiagnosticsHandler = (
   diagnostics: readonly GlideboardStrokeDiagnostic[],
 ) => void | Promise<void>;
 
+export interface GlideboardShapeLibraryEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly searchTerms: readonly string[];
+  /** Preview image URL supplied by the host. */
+  readonly preview: string;
+  /** Resolve the editable placement definition only when requested. */
+  readonly loadFragment: () => Promise<PortableBoardFragment>;
+}
+
+export interface GlideboardShapeLibrary {
+  readonly id: string;
+  readonly name: string;
+  readonly entries: readonly GlideboardShapeLibraryEntry[];
+}
+
 export interface GlideboardProps {
   /** Changing this value starts a new, isolated board session. */
   sessionKey?: string;
@@ -334,6 +350,8 @@ export interface GlideboardProps {
   toolbarLayout?: GlideboardToolbarLayout;
   /** Optional searchable catalog shown by the Assets toolbar panel. */
   assetLibraryProvider?: AssetLibraryProvider;
+  /** Optional host-supplied shape libraries. Changes do not start a new board session. */
+  shapeLibraryCatalog?: readonly GlideboardShapeLibrary[];
   onDocumentChange?: (
     document: GlideDocument,
     context: GlideboardDocumentChangeContext,
@@ -382,6 +400,7 @@ export interface RecoverableTextDraft {
 /** Imperative operations scoped to this rendered Glideboard instance. */
 export interface GlideboardHandle {
   readonly checkpoints: CollaborationCheckpointSource;
+  getShapeLibraries(): readonly GlideboardShapeLibrary[];
   serialize(): GlideDocument;
   replaceDocument(document: GlideDocument): LoadReport;
   getPages(): readonly GlidePage[];
