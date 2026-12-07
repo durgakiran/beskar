@@ -7,6 +7,7 @@ import {
   ContentIngressError,
   prepareRasterAsset,
   MutationPermissionError,
+  validatePortableBoardFragmentStructure,
   resolveArrowRoute,
   readCreationStyles,
   TextUtil,
@@ -40,6 +41,7 @@ import type {
   GlideboardCollaborationConfig,
   GlideboardCollaborationProvider,
   GlideboardDocumentChangeContext,
+  GlideboardShapeLibraryEntry,
   GlideboardAssetStorage,
   GlideboardUser,
   InitialDocumentDisposition,
@@ -1394,9 +1396,57 @@ export class GlideboardController {
     if (!this.assetStorage?.materializePortableAsset) {
       throw new Error('Glideboard: portable paste requires a compensating asset materialization hook.');
     }
-    const controller = new AbortController();
+    const operation = new AbortController();
+    return this.trackAssetOperation(
+      this.pastePortableFragmentAt(fragment, options.point, this.captureAssetDestination(), operation.signal),
+      () => operation.abort(),
+    );
+  }
+
+  async placeLibraryShape(
+    entry: GlideboardShapeLibraryEntry,
+    { point, signal }: { point?: Vec2; signal: AbortSignal },
+  ): Promise<ShapeId[]> {
+    this.assertAssetIngress();
     const destination = this.captureAssetDestination();
-    let point = options.point;
+    signal.throwIfAborted();
+    const fragment = await entry.loadFragment();
+    this.assertAssetIngress();
+    this.assertAssetDestination(destination, signal);
+    if (destination.pageId !== this.editor.getActivePageId()) throw createAbortError();
+
+    validatePortableBoardFragmentStructure(fragment);
+    if (fragment.rootIds.length === 0) throw new Error('This library shape is empty.');
+    for (const record of fragment.records) {
+      if (record.kind === 'shape') this.editor.getShapeUtil(String(record.type));
+      if (record.kind === 'binding' && !this.editor.getBindingUtil(String(record.type))) {
+        throw new Error(`Unsupported binding type "${record.type}".`);
+      }
+    }
+    const { x, y, w, h } = destination.viewport;
+    const center = point ?? { x: x + w / 2, y: y + h / 2 };
+    const origin = { x: center.x - fragment.sourceBounds.w / 2, y: center.y - fragment.sourceBounds.h / 2 };
+    const operation = new AbortController();
+    const abort = () => operation.abort();
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      return await this.trackAssetOperation(
+        this.pastePortableFragmentAt(fragment, origin, destination, operation.signal, true),
+        abort,
+      );
+    } finally {
+      signal.removeEventListener('abort', abort);
+    }
+  }
+
+  private pastePortableFragmentAt(
+    fragment: PortableBoardFragment,
+    requestedPoint: Vec2 | undefined,
+    destination: AssetDestination,
+    signal: AbortSignal,
+    selectToolAfterPlacement = false,
+  ): Promise<ShapeId[]> {
+    let point = requestedPoint;
     const sourceDocumentId = fragment?.resolutionContext?.documentId;
     const sameDocument = sourceDocumentId && sourceDocumentId === this.assetResolutionContext?.documentId;
     const bounds = fragment?.sourceBounds;
@@ -1410,21 +1460,28 @@ export class GlideboardController {
     let selectImported = false;
     const result = this.editor.pastePortableBoardFragment(fragment, {
       point,
-      signal: controller.signal,
+      signal,
       targetPageId: destination.pageId,
       select: false,
       beforeCommit: () => {
-        this.assertAssetDestination(destination, controller.signal);
+        this.assertAssetDestination(destination, signal);
         selectImported = this.canSelectImportedAsset(destination);
       },
-      materializeRasterAsset: (payload, asset, context) => this.assetStorage!.materializePortableAsset!(
-        payload, asset, context, controller.signal,
-      ),
+      materializeRasterAsset: (payload, asset, context) => {
+        const storage = this.assetStorage;
+        if (!storage?.materializePortableAsset) {
+          throw new Error('This shape needs image storage to place its assets.');
+        }
+        return storage.materializePortableAsset(payload, asset, context, signal);
+      },
     }).then(ids => {
-      if (selectImported) this.editor.setSelectedShapeIds(ids);
+      if (selectImported && ids.length) {
+        this.editor.setSelectedShapeIds(ids);
+        if (selectToolAfterPlacement) this.editor.setCurrentTool('select', { preserveSelection: true });
+      }
       return ids;
     });
-    return this.trackAssetOperation(result, () => controller.abort());
+    return result;
   }
 
   private assertProjectionTarget(actual: ProjectionTarget, expected: ProjectionTarget): void {

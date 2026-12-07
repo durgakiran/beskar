@@ -1001,7 +1001,16 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
 
   const getShapeAtEvent = useCallback((event: React.PointerEvent) => {
     const { page } = getPagePoint(event);
-    return editor.getTopShapeAtPoint(page) ?? null;
+    const hit = editor.getTopShapeAtPoint(page);
+    if (hit || event.shiftKey || editor.currentToolId.peek() !== 'select') return hit ?? null;
+    const selected = editor.getSelectedShapeIds();
+    const group = selected.length === 1 ? editor.getShape(selected[0]!) : undefined;
+    if (group?.type !== 'group' || editor.isShapeEffectivelyLocked(group.id)) return null;
+    // A selected group's outline is a drag surface, including space between its children.
+    const localPoint = editor.pageToLocal(group.id, page);
+    return editor.transforms.getLocalGeometry(group.id).hitTestPoint(localPoint)
+      && editor.getClippingFrameAncestors(group.id).every(frame => editor.transforms.hitTestPagePoint(frame.id, page))
+      ? group : null;
   }, [editor, getPagePoint]);
 
   const getHandleAtEvent = useCallback((event: React.PointerEvent) => {

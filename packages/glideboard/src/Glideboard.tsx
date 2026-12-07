@@ -141,6 +141,7 @@ function MountedGlideboardSession({
     <GlideboardProvider controller={controller}>
       <WhiteboardApp
         assetLibraryProvider={assetLibraryProvider}
+        shapeLibraryCatalog={shapeLibraryCatalog}
         toolbarLayout={toolbarLayout}
         onStrokeDiagnostics={onStrokeDiagnostics ?? (logStrokes ? logStrokeDiagnostics : undefined)}
       />
