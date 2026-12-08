@@ -1,6 +1,8 @@
+import { bucketFillRendering } from '../canvas/bucket-fill.js';
+import { includeCanvasBackground } from '../canvas/canvas-background.js';
 import { checkedFetch, contentUrl, digest, type PublishedBoard } from './api';
 
-export type WhiteboardDownloadFormat = 'svg' | 'png';
+export type WhiteboardDownloadFormat = 'svg' | 'png' | 'pdf';
 
 async function exportPublishedSvg(spaceId: string, pageId: string, board: PublishedBoard, signal: AbortSignal): Promise<Blob> {
     const { snapshot, versionId } = board;
@@ -27,6 +29,7 @@ async function exportPublishedSvg(spaceId: string, pageId: string, board: Publis
             const controller = new GlideboardController({
                 sessionKey: `${documentId}:${versionId}`,
                 readOnly: true,
+                customShapes: [bucketFillRendering],
                 assetStorage,
                 assetResolutionContext: { documentId, versionId, snapshotId: snapshot.id },
             });
@@ -34,7 +37,8 @@ async function exportPublishedSvg(spaceId: string, pageId: string, board: Publis
                 // Project the published snapshot in memory without attaching a provider.
                 controller.attachCollaboration({ doc, boardIdentity: documentId });
                 const target = await controller.captureProjectionTarget();
-                const svg = await controller.exportSvgAtTarget({ target });
+                const svg = includeCanvasBackground(await controller.exportSvgAtTarget({ target }),
+                    controller.editor.getPage(controller.editor.getActivePageId()));
                 const content = svg === '<svg></svg>' ? '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' : svg;
                 return new Blob([content], { type: 'image/svg+xml' });
             } finally {
@@ -56,7 +60,11 @@ async function getPublishedPng(board: PublishedBoard, signal: AbortSignal): Prom
 }
 
 export async function downloadPublishedWhiteboard(spaceId: string, pageId: string, board: PublishedBoard, format: WhiteboardDownloadFormat, signal: AbortSignal): Promise<void> {
-    const image = format === 'svg' ? await exportPublishedSvg(spaceId, pageId, board, signal) : await getPublishedPng(board, signal);
+    let image = format === 'png' ? await getPublishedPng(board, signal) : await exportPublishedSvg(spaceId, pageId, board, signal);
+    if (format === 'pdf') {
+        const { exportWhiteboardPdf } = await import('../canvas/pdf-export');
+        image = await exportWhiteboardPdf(image, signal);
+    }
     signal.throwIfAborted();
     const name = board.snapshot.title.replace(/[<>:"/\\|?*]/g, '-').trim() || 'whiteboard';
     const url = URL.createObjectURL(image);

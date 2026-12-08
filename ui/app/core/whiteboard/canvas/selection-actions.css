@@ -1,0 +1,43 @@
+.selection-actions {
+  position: absolute;
+  z-index: 101;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  visibility: hidden;
+  border-radius: 9px;
+  background: var(--color-panel-solid, white);
+  box-shadow: 0 2px 10px #0002;
+}
+
+.selection-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--gray-12);
+  cursor: pointer;
+}
+
+.selection-actions button:enabled:hover,
+.selection-actions button[aria-expanded="true"] {
+  background: var(--gray-a3);
+}
+
+.selection-actions .selection-lock[data-locked="true"] {
+  color: var(--accent-11);
+}
+
+.selection-actions .selection-delete:enabled:hover {
+  background: var(--red-a3);
+  color: var(--red-11);
+}
+
+.selection-actions button:disabled {
+  opacity: .45;
+  cursor: default;
+}

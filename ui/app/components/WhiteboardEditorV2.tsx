@@ -14,7 +14,7 @@ import { Button, Flex, Spinner, Text } from '@radix-ui/themes';
 import { useNavigate } from 'react-router-dom';
 import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
-import { Glideboard, createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig, type GlideboardPreferenceStorage } from '@durgakiran/glideboard';
+import { createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig, type GlideboardPreferenceStorage } from '@durgakiran/glideboard';
 import { getSignalingUrl } from 'app/core/signaling';
 import { getApiV1Base } from 'app/core/http/apiBase';
 import { useWhiteboardSwipeGuard } from 'app/core/whiteboard/useWhiteboardSwipeGuard';
@@ -26,6 +26,8 @@ import type { DurabilityStatus, RecoveryWrite } from 'app/core/whiteboard/durabi
 import { WhiteboardAssetHttpAdapterV2 } from 'app/core/whiteboard/v2/WhiteboardAssetHttpAdapterV2';
 import { boardUrl, jsonRequest, post, sequence, WhiteboardApiError, type PublishedBoard } from 'app/core/whiteboard/v2/api';
 import { whiteboardPreferenceStorage } from 'app/core/whiteboard/v2/preferenceStorage';
+import { includeCanvasBackground } from 'app/core/whiteboard/canvas/canvas-background.js';
+import { WhiteboardCanvas } from 'app/core/whiteboard/canvas/WhiteboardCanvas';
 
 type Rename = { title: string; key: string };
 interface Session {
@@ -418,7 +420,10 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     await session.durability.flush();
                     continue;
                 }
-                const preview = await createPublishPreview(board, { target });
+                const preview = await createPublishPreview({
+                    exportSvg: async options => includeCanvasBackground(await board.exportSvg(options),
+                        board.getPages().find(page => page.id === board.getActivePageId())),
+                }, { target });
                 const after = await board.captureProjectionTarget();
                 requireCurrentSession();
                 if (after.yjs.stateDigest !== target.yjs.stateDigest) { publishMismatch = 'preview'; continue; }
@@ -453,8 +458,9 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
         {error || syncError || status?.error ? <Text role="alert" color="red" size="2" mx="4">{error || syncError || status?.error?.message}</Text> : null}
         {notice ? <Text role="status" color="green" size="2" mx="4">{notice}</Text> : null}
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-            <Glideboard ref={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} preferencesKey={session.preferencesKey} collaboration={session.collaboration}
-                preferenceStorage={session.preferenceStorage} assetStorage={session.assetStorage} assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
+            <WhiteboardCanvas boardRef={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} preferencesKey={session.preferencesKey}
+                collaboration={session.collaboration} preferenceStorage={session.preferenceStorage} assetStorage={session.assetStorage}
+                assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
         </div>
     </div>;
 }

@@ -1,0 +1,86 @@
+.bucket-fill-glyph { display: inline-flex; }
+
+.beskar-whiteboard[data-bucket-fill] [data-glideboard-role="canvas"] {
+  cursor: var(--bucket-fill-cursor, crosshair) !important;
+}
+
+.bucket-fill-picker {
+  width: min(268px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.bucket-fill-picker h2 {
+  margin: 0 0 10px;
+  color: var(--gray-12);
+  font: 650 14px/20px var(--default-font-family, system-ui);
+}
+
+.bucket-fill-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bucket-fill-colors button,
+.bucket-fill-custom {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid var(--gray-a8);
+  border-radius: 50%;
+  background: var(--fill-color);
+  color: white;
+  cursor: pointer;
+}
+
+.bucket-fill-colors button:is([aria-label="White"], [aria-label="Yellow"]) { color: var(--gray-12); }
+.bucket-fill-colors button[aria-pressed="true"] { outline: 1px solid var(--accent-9); outline-offset: 2px; }
+.bucket-fill-custom {
+  border-radius: 5px;
+  background: var(--gray-a2);
+  color: var(--gray-12);
+}
+.bucket-fill-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.bucket-fill-custom:has(input:focus-visible),
+.bucket-fill-picker button:focus-visible { outline: 2px solid var(--accent-9); outline-offset: 2px; }
+
+.bucket-fill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gray-a4);
+}
+.bucket-fill-actions .rt-Button { margin: 0; padding-inline: 4px; }
+
+.bucket-fill-feedback {
+  position: absolute;
+  top: 94px;
+  left: 50%;
+  z-index: 90;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 100px);
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--color-panel-solid);
+  color: var(--gray-12);
+  box-shadow: 0 2px 10px #0002;
+  font: 500 12px/18px var(--default-font-family, system-ui);
+  pointer-events: none;
+}

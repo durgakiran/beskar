@@ -1,0 +1,95 @@
+.pdf-import-dialog {
+  max-width: 460px;
+}
+
+.pdf-import-filename {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.pdf-import-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: min(38dvh, 305px);
+  background: var(--gray-3);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.pdf-import-preview > div {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-import-preview canvas {
+  width: 100%;
+  height: min(38dvh, 305px);
+  object-fit: contain;
+  box-sizing: border-box;
+  padding: 8px;
+}
+
+.pdf-import-preview > span {
+  position: absolute;
+  color: var(--gray-11);
+  font-size: var(--font-size-2);
+}
+
+.pdf-import-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+  font-size: var(--font-size-2);
+}
+
+.pdf-import-include {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+}
+
+.pdf-import-range {
+  display: block;
+  margin-bottom: 5px;
+  font-size: var(--font-size-2);
+  font-weight: 600;
+}
+
+.pdf-import-hint {
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+}
+
+.pdf-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.pdf-import-dialog p[role="alert"] {
+  color: var(--red-11);
+}
+
+.pdf-plan-notice {
+  position: absolute;
+  z-index: 90;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 12px;
+  border: 1px solid var(--gray-6);
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid, white);
+  color: var(--gray-12);
+  font-size: var(--font-size-2);
+  pointer-events: none;
+}
