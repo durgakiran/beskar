@@ -239,7 +239,9 @@ export function AssetImportPanel({
             ) : null}
             {job.error ? (
               <div style={{ marginTop: 6, fontSize: 10, lineHeight: 1.4, color: wbTheme.textMuted }}>
-                {sentence(job.error.message)} {RECOVERY_MESSAGES[job.error.category]}
+                {sentence(job.error.message)} {job.kind === 'svg' && job.error.category === 'unsupported-format'
+                  ? 'Simplify the SVG or choose a PNG, JPEG, or WebP.'
+                  : RECOVERY_MESSAGES[job.error.category]}
               </div>
             ) : null}
           </div>

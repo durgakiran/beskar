@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="whiteboard_user_preferences_1" author="Kiran Kumar" dbms="postgresql">
+        <createTable schemaName="whiteboard" tableName="user_preferences">
+            <column name="page_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="actor_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="preferences" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey schemaName="whiteboard" tableName="user_preferences"
+            columnNames="page_id,actor_id" constraintName="whiteboard_user_preferences_pk"/>
+        <addForeignKeyConstraint baseTableSchemaName="whiteboard" baseTableName="user_preferences"
+            baseColumnNames="page_id" referencedTableSchemaName="core" referencedTableName="page"
+            referencedColumnNames="id" constraintName="whiteboard_user_preferences_page_fk" onDelete="CASCADE"/>
+        <sql>
+            ALTER TABLE whiteboard.user_preferences
+                ADD CONSTRAINT whiteboard_user_preferences_size_ck
+                CHECK (octet_length(preferences::text) &lt;= 65536);
+            GRANT SELECT, INSERT, UPDATE, DELETE ON whiteboard.user_preferences TO ${app_user};
+        </sql>
+        <rollback>
+            <dropTable schemaName="whiteboard" tableName="user_preferences"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

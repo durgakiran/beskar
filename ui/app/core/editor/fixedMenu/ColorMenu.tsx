@@ -23,6 +23,7 @@ export function ColorMenu({ editor, highlight = false, disabled }: { editor: Edi
     return <Popover.Root>
         <Popover.Trigger><button type="button" className="document-tool" aria-label={label} title={label} disabled={disabled}>
             {highlight ? <Highlighter size={17} /> : <Baseline size={17} />}
+            <span className="document-tool-option-label">{label}</span>
             <span className="document-color-indicator" style={{ background: current || (highlight ? '#fef08a' : 'currentColor') }} />
         </button></Popover.Trigger>
         <Popover.Content align="start" sideOffset={8} onCloseAutoFocus={event => event.preventDefault()}>

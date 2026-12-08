@@ -12,7 +12,7 @@ import { downloadPublishedWhiteboard, type WhiteboardDownloadFormat } from "app/
 const WhiteboardEditor = lazy(() => import("@components/WhiteboardEditor"));
 import { TipTap, AttachmentPanel } from "@editor";
 import type { AttachmentRef } from "@durgakiran/editor";
-import { useGet, useDelete } from "@http/hooks";
+import { useWorkspaceGet, useDelete } from "@http/hooks";
 import { Button, Spinner, Flex, Box, Text, Dialog } from "@radix-ui/themes";
 import {  useNavigate , useParams } from "react-router-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -58,13 +58,16 @@ export default function Page() {
     const [isTabletViewport, setIsTabletViewport] = useState(false);
     const navigate = useNavigate();
 
-    const [{ isLoading: loadingDocument, data: documentData, errors: documentErrors }, fetchDocument] = useGet<{ data: ViewResponseData | null; status: string }>(`editor/space/${spaceId}/page/${page}`);
     const [{ isLoading: loadingDelete, data: deleteData, errors: deleteErrors }, deletePageRequest] = useDelete<{ rowsAffected: number }, null>(`editor/space/${spaceId}/page/${page}/delete`);
-    const [{ isLoading: loadingMetadata, data: metadata, errors: metaErrors }, getMetadata] = useGet<PageMetadataResponse>(`editor/space/${spaceId}/page/${page}/metadata`);
+    const [{ isLoading: loadingMetadata, data: metadata, errors: metaErrors }] = useWorkspaceGet<PageMetadataResponse>(`editor/space/${spaceId}/page/${page}/metadata`);
 
     const pageType = metadata?.data?.type;
+    const readyToFetch = Boolean(pageType && (pageType !== "document" || workerInitiated));
+    const [{ isLoading: loadingDocument, data: documentData, errors: documentErrors }] = useWorkspaceGet<{ data: ViewResponseData | null; status: string }>(
+        `editor/space/${spaceId}/page/${page}`, undefined, readyToFetch,
+    );
     const viewData = documentData?.data ?? null;
-    const boardKey = `${spaceId}:${page}`;
+    const boardKey = `${spaceId}:${page}:${metadata?.data?.publishedVersionId ?? ""}`;
     const isPublishedWhiteboardView = pageType === "whiteboard" && metadata?.data.contentApiVersion === 2;
     const publishedBoard = isPublishedWhiteboardView && publication?.key === boardKey ? publication.board : undefined;
     const title = publishedBoard?.snapshot.title || viewData?.title || viewData?.document?.title || "";
@@ -127,10 +130,6 @@ export default function Page() {
     }, [pageType]);
 
     useEffect(() => {
-        getMetadata();
-    }, [getMetadata]);
-
-    useEffect(() => {
         setDownloadStatus(undefined);
         return () => {
             downloadRequest.current?.abort();
@@ -139,22 +138,12 @@ export default function Page() {
     }, [boardKey]);
 
     useEffect(() => {
-        if (!pageType) return;
-        if (pageType === "document") {
-            if (!workerInitiated) return;
-            fetchDocument();
-            return;
-        }
-        fetchDocument();
-    }, [fetchDocument, pageType, workerInitiated]);
-
-    useEffect(() => {
         if (viewData?.document) {
-            workerRef.current?.postMessage({ type: "doc", data: viewData.document });
+            if (workerInitiated) workerRef.current?.postMessage({ type: "doc", data: viewData.document });
         } else {
             setContent(undefined);
         }
-    }, [viewData?.document]);
+    }, [viewData?.document, workerInitiated]);
 
     useEffect(() => {
         if (deleteData) {
@@ -195,13 +184,14 @@ export default function Page() {
         onSelect: () => void onDownloadWhiteboard(format),
     })) : undefined;
 
-    const hasMainErrors = Boolean(metaErrors || documentErrors);
-    const isPageLoading = pageType === "document" ? (!workerInitiated || loadingDocument) : loadingDocument;
+    const hasMainErrors = Boolean((metaErrors && !metadata) || (documentErrors && !viewData));
+    const isPageLoading = readyToFetch ? loadingDocument : pageType === "document";
     const showShell = Boolean(pageType && !loadingMetadata && !isPageLoading && !hasMainErrors && viewData && shellCapabilities);
     const readOnlyContent = useMemo(() => {
         if (!viewData?.document || !content) return null;
         return (
             <TipTap
+                onNavigate={navigate}
                 key={page}
                 updateContent={(nextContent, nextTitle) => console.log(nextContent, nextTitle)}
                 title={title}
@@ -217,7 +207,7 @@ export default function Page() {
                 commentPresentation={commentPresentation}
             />
         );
-    }, [commentPresentation, content, isSidePanelOpen, page, spaceId, title, viewData?.document]);
+    }, [commentPresentation, content, isSidePanelOpen, navigate, page, spaceId, title, viewData?.document]);
 
     if (workerError) {
         return (
@@ -235,7 +225,7 @@ export default function Page() {
         );
     }
 
-    if (metaErrors) {
+    if (metaErrors && !metadata) {
         return (
             <Flex align="center" justify="center" className="min-h-[40vh] px-6">
                 <Text size="3" className="text-neutral-700">
@@ -283,7 +273,7 @@ export default function Page() {
                     }
                     layout={pageType === "whiteboard" ? "whiteboard" : "document"}
                     toolbarAction={isPublishedWhiteboardView ? (
-                        <WhiteboardHistoryV2 key={`${spaceId}:${page}`} spaceId={spaceId} pageId={page} canRestore={Boolean(shellCapabilities?.canEdit && !viewData.space?.archivedAt)} onRestored={onEdit} />
+                        <WhiteboardHistoryV2 key={`${spaceId}:${page}`} spaceId={spaceId} pageId={page} publishedVersionId={metadata?.data?.publishedVersionId} canRestore={Boolean(shellCapabilities?.canEdit && !viewData.space?.archivedAt)} onRestored={onEdit} />
                     ) : undefined}
                     isCommentsOpen={pageType === "document" ? isSidePanelOpen : false}
                     commentPresentation={commentPresentation}

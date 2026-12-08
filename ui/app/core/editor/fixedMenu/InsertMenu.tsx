@@ -4,7 +4,7 @@ import { Plus, Search } from 'lucide-react';
 import { SlashCommandGroups } from '@durgakiran/editor';
 import type { Editor } from '@tiptap/react';
 
-export function InsertMenu({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+export function InsertMenu({ editor, disabled, compact = false }: { editor: Editor; disabled: boolean; compact?: boolean }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const search = query.trim().toLowerCase();
@@ -19,14 +19,15 @@ export function InsertMenu({ editor, disabled }: { editor: Editor; disabled: boo
 
     return <Popover.Root open={open} onOpenChange={value => { setOpen(value); setQuery(''); }}>
         <Popover.Trigger>
-            <button type="button" className="document-tool document-tool--insert" disabled={disabled}>
-                <Plus size={16} /> Insert
+            <button type="button" className="document-tool document-tool--insert" disabled={disabled} aria-label="Insert" title="Insert">
+                <Plus size={16} /><span className="document-tool-action-label">Insert</span>
             </button>
         </Popover.Trigger>
-        <Popover.Content className="document-insert-menu" align="start" sideOffset={8}
+        <Popover.Content className="document-insert-menu" align={compact ? "end" : "start"} sideOffset={8}
+            onOpenAutoFocus={compact ? event => { event.preventDefault(); event.currentTarget instanceof HTMLElement && event.currentTarget.focus(); } : undefined}
             onCloseAutoFocus={event => event.preventDefault()}>
             <div className="document-insert-search"><Search size={16} aria-hidden="true" />
-                <input autoFocus aria-label="Search insert options" placeholder="Search blocks, media, and more…"
+                <input autoFocus={!compact} aria-label="Search insert options" placeholder="Search blocks, media, and more…"
                     value={query} onChange={event => setQuery(event.target.value)}
                     onKeyDown={event => {
                         if (event.key === 'ArrowDown' || event.key === 'Enter') {

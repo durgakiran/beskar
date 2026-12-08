@@ -74,13 +74,14 @@ export function WhiteboardApp({
   const assetImportJobs = useSignalValue(controller.assetImportJobsSignal) ?? [];
   const assetPlacement = useSignalValue(controller.assetPlacementSignal) ?? null;
   const [contextMenuPosition, setContextMenuPosition] = React.useState<{ x: number; y: number } | null>(null);
-  const [layersOpen, setLayersOpen] = React.useState(false);
-  const [assetsOpen, setAssetsOpen] = React.useState(false);
+  const openPanel = useSignalValue(controller.openPanelSignal);
   const [isFileDragActive, setIsFileDragActive] = React.useState(false);
   const [shapeLibraryOpen, setShapeLibraryOpen] = React.useState(false);
   const shapeLibraryTrigger = React.useRef<HTMLButtonElement | null>(null);
   const shapeLibraryAvailable = !readOnly && Boolean(shapeLibraryCatalog?.length);
   const shapeLibrariesOpen = shapeLibraryAvailable && shapeLibraryOpen;
+  const layersOpen = !shapeLibrariesOpen && openPanel === 'layers' && !readOnly;
+  const assetsOpen = !shapeLibrariesOpen && openPanel === 'assets' && Boolean(assetLibraryProvider);
   const libraryPlacement = useShapeLibraryPlacement(controller, shapeLibraryAvailable);
   const closeShapeLibrary = () => {
     setShapeLibraryOpen(false);
@@ -112,7 +113,7 @@ export function WhiteboardApp({
   }, []);
 
   const closeAssets = React.useCallback(() => {
-    setAssetsOpen(false);
+    if (controller.openPanelSignal.peek() === 'assets') controller.openPanelSignal.value = null;
     controller.getCanvasElement()?.focus();
   }, [controller]);
 
@@ -136,8 +137,7 @@ export function WhiteboardApp({
     { origin, preserveTool }: { origin?: { x: number; y: number }; preserveTool?: boolean } = {},
   ) => {
     if (readOnly || files.length === 0) return;
-    setLayersOpen(false);
-    setAssetsOpen(false);
+    controller.openPanelSignal.value = null;
     const viewport = editor.camera.getViewportBounds();
     const anchor = origin ?? { x: viewport.x + viewport.w / 2 - 160, y: viewport.y + viewport.h / 2 - 120 };
     for (let index = 0; index < files.length; index += 1) {
@@ -746,13 +746,11 @@ export function WhiteboardApp({
         assetsAvailable={Boolean(assetLibraryProvider)}
         onToggleLayers={() => {
           setShapeLibraryOpen(false);
-          setAssetsOpen(false);
-          setLayersOpen(open => !open);
+          controller.openPanelSignal.value = layersOpen ? null : 'layers';
         }}
         onToggleAssets={() => {
           setShapeLibraryOpen(false);
-          setLayersOpen(false);
-          setAssetsOpen(open => !open);
+          controller.openPanelSignal.value = assetsOpen ? null : 'assets';
         }}
         onRequestAssetImport={requestAssetImport}
         onCopy={copyPortableSelection}
@@ -774,7 +772,7 @@ export function WhiteboardApp({
             libraryPlacement.cancel();
             if (shapeLibrariesOpen) closeShapeLibrary();
             else {
-              setAssetsOpen(false); setLayersOpen(false);
+              controller.openPanelSignal.value = null;
               setShapeLibraryOpen(true);
             }
           }} />

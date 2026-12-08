@@ -35,14 +35,15 @@ export function useInternalResource(ref: ResourceReference, handler?: InternalRe
   const [result, setResult] = useState<{ key: string; state: 'loading' | 'ready' | 'unavailable' | 'error'; metadata?: InternalResourceMetadata }>({ key, state: 'loading' });
   useEffect(() => {
     const reload = () => { if (document.visibilityState !== 'hidden') refresh(n => n + 1); };
+    if (handler?.subscribeToChanges) return handler.subscribeToChanges({ spaceId, href }, reload);
     window.addEventListener('focus', reload);
     document.addEventListener('visibilitychange', reload);
     return () => { window.removeEventListener('focus', reload); document.removeEventListener('visibilitychange', reload); };
-  }, []);
+  }, [handler, spaceId, href]);
   useEffect(() => {
     if (!handler || !ref.resourceId) return;
     let cancelled = false;
-    setResult({ key, state: 'loading' });
+    setResult(previous => previous.key === key && previous.state === 'ready' ? previous : { key, state: 'loading' });
     Promise.resolve().then(() => handler.getResourceMetadata(ref.resourceId, ref.resourceType, { spaceId, href })).then(metadata => {
       if (!cancelled) setResult(metadata ? { key, state: 'ready', metadata } : { key, state: 'unavailable' });
     }).catch((error: unknown) => {

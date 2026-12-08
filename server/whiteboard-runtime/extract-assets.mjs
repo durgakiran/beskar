@@ -1,8 +1,8 @@
 import * as Y from 'yjs';
 import { createHash } from 'node:crypto';
 
-// This version describes the inspected record model, not the storage inspector.
-// Change it whenever supported record semantics or extraction rules change.
+// The manifest version tracks how raster dependencies are selected. Existing
+// manifests remain valid when the vector format gains compatible fields.
 export const assetExtractorVersion = 'glideboard-assets-v1';
 const rootNames = ['glideboard-meta', 'glideboard-records', 'glideboard-records-v2', 'glideboard-rich-text-fragments-v1'];
 const sharedKeys = new Set(['$generation', '$tombstone', '$opaque']);
@@ -15,8 +15,8 @@ const rasterProps = new Set(['hash', 'mimeType', 'byteLength', 'width', 'height'
 const recordKeys = new Set(['id', 'kind', 'type', 'schemaVersion', 'props', 'meta']);
 const vectorShapes = new Set(['box', 'ellipse', 'freehand', 'arrow', 'text', 'sticky-note', 'frame', 'group',
   'triangle', 'diamond', 'hexagon', 'star', 'rounded-rect', 'parallelogram', 'chevron', 'document', 'cylinder', 'note', 'callout']);
-const vectorProps = new Set([...rasterProps, 'sanitizerVersion', 'viewBox', 'paths']);
-const pathKeys = ['d', 'fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity', 'strokeOpacity', 'fillRule', 'strokeLinecap', 'strokeLinejoin'];
+const vectorProps = new Set([...rasterProps, 'sanitizerVersion', 'viewBox', 'clipToViewBox', 'paths']);
+const pathKeys = ['d', 'fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity', 'strokeOpacity', 'fillRule', 'strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'transform'];
 const safePaint = /^(?:none|currentColor|#[0-9a-fA-F]{3,8}|rgba?\(\s*\d+(?:\.\d+)?%?(?:\s*,\s*\d+(?:\.\d+)?%?){2}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)|[a-zA-Z]+)$/;
 const pathToken = /[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g;
 
@@ -62,6 +62,19 @@ function canonicalPath(path) {
     if (!allowed.includes(path[key])) throw assetError('Invalid vector paint');
     result[key] = path[key];
   }
+  if (path.strokeDasharray !== undefined) {
+    if (!Array.isArray(path.strokeDasharray) || path.strokeDasharray.length > 64
+      || !Array.from(path.strokeDasharray).every(value => finiteCoordinate(value) && value >= 0)) {
+      throw assetError('Invalid vector dash array');
+    }
+    result.strokeDasharray = path.strokeDasharray;
+  }
+  if (path.transform !== undefined) {
+    if (!Array.isArray(path.transform) || path.transform.length !== 6 || !Array.from(path.transform).every(finiteCoordinate)) {
+      throw assetError('Invalid vector transform');
+    }
+    result.transform = path.transform;
+  }
   return result;
 }
 
@@ -70,9 +83,16 @@ function validateVector(props) {
   if (props.mimeType !== 'image/svg+xml' || props.sanitizerVersion !== 1
     || !Array.isArray(props.viewBox) || props.viewBox.length !== 4 || !props.viewBox.every(finiteCoordinate)
     || props.viewBox[2] <= 0 || props.viewBox[3] <= 0 || props.width !== props.viewBox[2] || props.height !== props.viewBox[3]
+    || (props.clipToViewBox !== undefined && props.clipToViewBox !== true
+      && (!Array.isArray(props.clipToViewBox) || props.clipToViewBox.length !== 2
+        || !Array.from(props.clipToViewBox).every(value => finiteCoordinate(value) && value > 0)))
     || !Array.isArray(props.paths) || !props.paths.length || props.paths.length > 2000
     || !positiveInteger(props.byteLength, 1024 * 1024)) throw assetError('Invalid self-contained vector asset');
-  const canonical = JSON.stringify({ viewBox: props.viewBox, width: props.width, height: props.height, paths: props.paths.map(canonicalPath) });
+  const canonical = JSON.stringify({
+    viewBox: props.viewBox, width: props.width, height: props.height,
+    ...(props.clipToViewBox ? { clipToViewBox: props.clipToViewBox } : {}),
+    paths: props.paths.map(canonicalPath),
+  });
   if (Buffer.byteLength(canonical) !== props.byteLength || createHash('sha256').update(canonical).digest('hex') !== props.hash) {
     throw assetError('Vector asset content identity mismatch');
   }

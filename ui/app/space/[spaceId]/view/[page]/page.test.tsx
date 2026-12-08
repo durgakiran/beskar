@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Page from "./page";
 
 let contentApiVersion: number | undefined;
-const useGet = vi.fn();
+let cachedDocument: object | null;
+const useWorkspaceGet = vi.fn();
 const useDelete = vi.fn();
 const push = vi.hoisted(() => vi.fn());
 
 vi.mock("@http/hooks", () => ({
-    useGet: (...args: unknown[]) => useGet(...args),
+    useWorkspaceGet: (...args: unknown[]) => useWorkspaceGet(...args),
     useDelete: (...args: unknown[]) => useDelete(...args),
 }));
 
@@ -72,11 +73,12 @@ describe("whiteboard view page", () => {
     afterEach(() => vi.unstubAllGlobals());
     beforeEach(() => {
         contentApiVersion = undefined;
+        cachedDocument = null;
         vi.clearAllMocks();
         useDelete.mockReturnValue([{ isLoading: false, data: null, errors: null }, vi.fn()]);
-        useGet.mockImplementation((url: string) => {
+        useWorkspaceGet.mockImplementation((url: string) => {
             if (url === "editor/space/space-1/page/42/metadata") {
-                return [{ isLoading: false, data: { data: { type: "whiteboard", contentApiVersion } }, errors: null }, vi.fn()];
+                return [{ isLoading: false, data: { data: { type: cachedDocument ? "document" : "whiteboard", contentApiVersion } }, errors: null }, vi.fn()];
             }
             if (url === "editor/space/space-1/page/42") {
                 return [{
@@ -88,7 +90,7 @@ describe("whiteboard view page", () => {
                             spaceId: "space-1",
                             pageType: "whiteboard",
                             title: "Sprint board",
-                            document: null,
+                            document: cachedDocument,
                             breadcrumbs: [],
                             space: { name: "Product" },
                             capabilities: {
@@ -141,6 +143,22 @@ describe("whiteboard view page", () => {
         cleanup();
         expect(document.title).toBe("Teddox");
     });
+    it("waits for the worker before sending cached document content on a revisit", async () => {
+        cachedDocument = { id: 42, nodeData: { content: [], text: [] } };
+        const postMessage = vi.fn();
+        let worker: { onmessage?: (event: { data: { type: string } }) => void };
+        vi.stubGlobal("Worker", class {
+            postMessage = postMessage;
+            terminate = vi.fn();
+            constructor() { worker = this; }
+            onmessage?: (event: { data: { type: string } }) => void;
+        });
+        render(<MemoryRouter initialEntries={["/space-1/42"]}><Routes><Route path="/:spaceId/:page" element={<Page />} /></Routes></MemoryRouter>);
+        expect(postMessage.mock.calls).toEqual([[{ type: "init" }]]);
+        await act(async () => worker.onmessage?.({ data: { type: "initiated" } }));
+        expect(postMessage.mock.calls[1]).toEqual([{ type: "doc", data: cachedDocument }]);
+    });
+
     it("routes v2 deletion through the v2 API and exposes version history", async () => {
         contentApiVersion = 2;
         const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }));

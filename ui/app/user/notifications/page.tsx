@@ -1,10 +1,10 @@
 
 import { inviteDecisionNotice } from "../../components/invite/formatters";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet } from "@http/hooks";
+import { Response, useWorkspaceGet } from "@http/hooks";
 import { Avatar, Box, Button, Dialog, Flex, Heading, Spinner, Text } from "@radix-ui/themes";
 import { useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 const USER_URI = import.meta.env.VITE_USER_SERVER_URL;
 
@@ -101,11 +101,11 @@ function roleLabel(role?: string) {
 
 function NotificationItem({
     notification,
-    onChanged,
+    onConflict,
     onToast,
 }: {
     notification: InAppNotification;
-    onChanged: () => void;
+    onConflict: () => void;
     onToast: (toast: { type: "success" | "warning"; message: string }) => void;
 }) {
     const navigate = useNavigate();
@@ -122,7 +122,6 @@ function NotificationItem({
             return;
         }
         await apiPost("notifications/read", { notificationIds: [notification.id] });
-        window.dispatchEvent(new CustomEvent("beskar:notifications-changed"));
     }, [notification.id, unread]);
 
     const openPassiveTarget = async () => {
@@ -134,7 +133,6 @@ function NotificationItem({
         if (href) {
             navigate(href);
         }
-        onChanged();
     };
 
     const decideInvite = async (decision: "accept" | "reject") => {
@@ -146,13 +144,10 @@ function NotificationItem({
             const result = await apiPost("invite/user/decision", { token, decision });
             onToast(inviteDecisionNotice(result?.data?.status));
             setDeclineOpen(false);
-            window.dispatchEvent(new CustomEvent("beskar:notifications-changed"));
-            onChanged();
         } catch (error) {
             if (error instanceof Error && "status" in error && error.status === 409) {
                 onToast({ type: "warning", message: "This invitation was already completed with a different decision." });
-                window.dispatchEvent(new CustomEvent("beskar:notifications-changed"));
-                onChanged();
+                onConflict();
             } else {
                 onToast({ type: "warning", message: "Could not update this invite. Try again." });
             }
@@ -164,8 +159,6 @@ function NotificationItem({
     const dismiss = async () => {
         try {
             await apiPost(`notifications/${notification.id}/dismiss`, {});
-            window.dispatchEvent(new CustomEvent("beskar:notifications-changed"));
-            onChanged();
         } catch {
             onToast({ type: "warning", message: "Could not dismiss this notification." });
         }
@@ -287,19 +280,10 @@ function NotificationItem({
 }
 
 export default function Page() {
-    const [{ data, errors, isLoading, response }, fetchData] = useGet<Response<NotificationFeed>>("notifications");
-    const [{ data: countData }, fetchCounts] = useGet<Response<NotificationCounts>>("notifications/unread-count");
     const [selectedFilter, setSelectedFilter] = useState<FilterKey>("unread");
     const [toast, setToast] = useState<{ type: "success" | "warning"; message: string } | null>(null);
-
-    const refresh = useCallback(() => {
-        fetchData({ filter: selectedFilter, limit: "50" });
-        fetchCounts();
-    }, [fetchCounts, fetchData, selectedFilter]);
-
-    useEffect(() => {
-        refresh();
-    }, [refresh]);
+    const [{ data, errors, isLoading, response }, refreshFeed] = useWorkspaceGet<Response<NotificationFeed>>("notifications", { filter: selectedFilter, limit: "50" });
+    const [{ data: countData }, refreshCounts] = useWorkspaceGet<Response<NotificationCounts>>("notifications/unread-count");
 
     const items = data?.data?.items ?? [];
     const counts = countData?.data ?? { total: 0, unread: 0, actionRequired: 0 };
@@ -313,8 +297,6 @@ export default function Page() {
     const markAllRead = async () => {
         try {
             await apiPost("notifications/read-all", { category: null });
-            window.dispatchEvent(new CustomEvent("beskar:notifications-changed"));
-            refresh();
         } catch {
             setToast({ type: "warning", message: "Could not mark notifications read." });
         }
@@ -339,6 +321,7 @@ export default function Page() {
                             <button
                                 key={filter.key}
                                 type="button"
+                                aria-pressed={active}
                                 onClick={() => setSelectedFilter(filter.key)}
                                 className={`inline-flex items-center rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors ${
                                     active
@@ -385,7 +368,7 @@ export default function Page() {
                         <NotificationItem
                             key={item.id}
                             notification={item}
-                            onChanged={refresh}
+                            onConflict={() => { refreshFeed(); refreshCounts(); }}
                             onToast={setToast}
                         />
                     ))}

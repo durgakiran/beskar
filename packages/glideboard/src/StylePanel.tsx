@@ -4,7 +4,9 @@ import {
   FiAlignCenter,
   FiAlignLeft,
   FiAlignRight,
+  FiCrop,
   FiDownload,
+  FiImage,
   FiLock,
   FiRefreshCw,
   FiRotateCcw,
@@ -44,6 +46,8 @@ function assetDownloadName(mimeType: string, supplied?: string): string {
   return `glideboard-asset.${extension}`;
 }
 
+const ASSET_PANEL_WIDTH = 248;
+
 function AssetLifecycleCommands({ shapeId }: { shapeId: ShapeId }) {
   const controller = useGlideboardController();
   const readOnly = useSignalValue(controller.readOnlySignal) ?? false;
@@ -74,13 +78,24 @@ function AssetLifecycleCommands({ shapeId }: { shapeId: ShapeId }) {
   const download = async () => {
     setState({ kind: 'busy', message: 'Preparing download...' });
     try {
-      const result = await controller.downloadAsset(shapeId);
-		const blob = new Blob([Uint8Array.from(result.bytes)], { type: result.mimeType });
+      const shape = controller.editor.getShape(shapeId);
+      let blob: Blob;
+      let name: string;
+      if (shape?.type === 'sanitized-svg') {
+        if (!controller.editor.store.get(String(shape.props['assetId']))) throw new Error('Vector image is unavailable.');
+        const svg = await controller.exportSvgAtTarget({ shapeIds: [shapeId] });
+        blob = new Blob([svg], { type: 'image/svg+xml' });
+        name = assetDownloadName(blob.type);
+      } else {
+        const result = await controller.downloadAsset(shapeId);
+        blob = new Blob([Uint8Array.from(result.bytes)], { type: result.mimeType });
+        name = assetDownloadName(result.mimeType, result.fileName);
+      }
       const url = URL.createObjectURL(blob);
       try {
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = assetDownloadName(result.mimeType, result.fileName);
+        anchor.download = name;
         anchor.click();
       } finally {
         URL.revokeObjectURL(url);
@@ -110,13 +125,13 @@ function AssetLifecycleCommands({ shapeId }: { shapeId: ShapeId }) {
           if (file) void replace(file);
         }}
       />
-      <div role="group" aria-label="Asset commands" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-        <button type="button" style={buttonStyleSmall} disabled={readOnly || state.kind === 'busy'}
+      <div role="group" aria-label="Asset commands" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <button type="button" className="gb-asset-button" disabled={readOnly || state.kind === 'busy'}
           onClick={() => inputRef.current?.click()}>
-          <FiRefreshCw aria-hidden size={13} style={{ marginRight: 5 }} /> Replace
+          <FiRefreshCw aria-hidden size={14} /> Replace
         </button>
-        <button type="button" style={buttonStyleSmall} disabled={state.kind === 'busy'} onClick={() => void download()}>
-          <FiDownload aria-hidden size={13} style={{ marginRight: 5 }} /> Download
+        <button type="button" className="gb-asset-button" disabled={state.kind === 'busy'} onClick={() => void download()}>
+          <FiDownload aria-hidden size={14} /> Download
         </button>
       </div>
       {state.kind !== 'idle' ? (
@@ -755,7 +770,7 @@ export function PositionSizeBar() {
       style={{
         position: 'absolute',
         top: 12,
-        right: 168,
+        right: selectedAsset ? ASSET_PANEL_WIDTH + 20 : 168,
         zIndex: 100,
         display: 'flex',
         alignItems: 'center',
@@ -795,6 +810,52 @@ export function PositionSizeBar() {
   );
 }
 
+function AssetInspectorStyles() {
+  return <style>{`
+    .gb-asset-heading {
+      display: flex; align-items: center; gap: 8px; padding: 13px 14px 11px;
+      border-bottom: 1px solid ${wbTheme.border}; font-size: 13px; font-weight: 650;
+    }
+    .gb-asset-heading svg { color: ${wbTheme.textMuted}; }
+    .gb-asset-inspector {
+      display: flex; flex-direction: column; gap: 14px; padding: 12px;
+    }
+    .gb-asset-button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-width: 0; min-height: 32px; padding: 4px 6px; border-radius: 6px;
+      border: 1px solid ${wbTheme.border}; background: ${wbTheme.surface};
+      color: ${wbTheme.text}; font: inherit; font-size: 11px; font-weight: 550; cursor: pointer;
+    }
+    .gb-asset-button svg { flex: none; }
+    .gb-asset-button:hover { background: ${wbTheme.surfaceInset}; }
+    .gb-asset-button:disabled { opacity: 0.55; cursor: default; }
+    .gb-asset-button-primary {
+      background: ${wbTheme.accentSurface}; color: ${wbTheme.accentText}; border-color: ${wbTheme.accentStroke};
+    }
+    .gb-asset-button-primary:hover { background: ${wbTheme.accentSurfaceHover}; }
+    .gb-asset-field {
+      display: flex; flex-direction: column; gap: 5px; min-width: 0;
+      color: ${wbTheme.textMuted}; font-size: 11px; font-weight: 550;
+    }
+    .gb-asset-input {
+      box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 0 7px;
+      border: 1px solid ${wbTheme.border}; border-radius: 6px; background: ${wbTheme.surface};
+      color: ${wbTheme.text}; font: inherit; font-weight: 400;
+    }
+    .gb-asset-button:focus-visible, .gb-asset-input:focus-visible {
+      outline: 2px solid ${wbTheme.accent}; outline-offset: 1px;
+    }
+    .gb-asset-crop {
+      display: flex; flex-direction: column; gap: 10px; padding: 10px;
+      border: 1px solid ${wbTheme.border}; border-radius: 8px; background: ${wbTheme.surfaceMuted};
+    }
+    .gb-asset-crop-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; }
+    .gb-asset-crop-title span { margin-left: auto; color: ${wbTheme.textMuted}; font-size: 10px; font-weight: 500; }
+    .gb-asset-crop-grid, .gb-asset-crop-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .gb-asset-crop-error { color: ${wbTheme.dangerText}; font-size: 11px; }
+  `}</style>;
+}
+
 function AltTextField({ assetId, value, onCommit }: {
   assetId: string;
   value: string;
@@ -809,7 +870,7 @@ function AltTextField({ assetId, value, onCommit }: {
     if (assetChanged || inputRef.current?.ownerDocument.activeElement !== inputRef.current) setDraft(value);
   }, [assetId, value]);
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 10, color: wbTheme.textSoft }}>
+    <label className="gb-asset-field">
       Alt text
       <input
         ref={inputRef}
@@ -821,7 +882,7 @@ function AltTextField({ assetId, value, onCommit }: {
         onChange={event => setDraft(event.target.value)}
         onBlur={() => { if (draft !== value) onCommit(draft); }}
         onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-        style={inputStyle}
+        className="gb-asset-input"
       />
     </label>
   );
@@ -859,7 +920,7 @@ function RasterCropControls({
     const next = {
       x: Number(draft.x), y: Number(draft.y), w: Number(draft.w), h: Number(draft.h),
     };
-    if (!Object.values(next).every(Number.isFinite)
+    if (Object.values(draft).some(value => !value.trim()) || !Object.values(next).every(Number.isFinite)
       || next.x < 0 || next.y < 0 || next.w <= 0 || next.h <= 0
       || next.x + next.w > 1 || next.y + next.h > 1) {
       setError('Crop must be a non-empty region within 0 to 1.');
@@ -876,11 +937,12 @@ function RasterCropControls({
   };
 
   return (
-    <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+    <div ref={rootRef} className="gb-asset-crop">
+      <div className="gb-asset-crop-title"><FiCrop aria-hidden size={15} /> Crop <span>0–1</span></div>
+      <div className="gb-asset-crop-grid">
         {(['x', 'y', 'w', 'h'] as const).map(key => (
-          <label key={key} style={{ display: 'grid', gridTemplateColumns: '18px 1fr', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 10, color: wbTheme.textSoft }}>{key.toUpperCase()}</span>
+          <label key={key} className="gb-asset-field">
+            <span>{{ x: 'Left (X)', y: 'Top (Y)', w: 'Width (W)', h: 'Height (H)' }[key]}</span>
             <input
               data-glideboard-ignore-shortcuts
               aria-label={`Crop ${key.toUpperCase()}`}
@@ -890,17 +952,18 @@ function RasterCropControls({
               step={0.01}
               value={draft[key]}
               onChange={event => setDraft(current => ({ ...current, [key]: event.target.value }))}
-              style={inputStyle}
+              onKeyDown={event => { if (event.key === 'Enter') apply(); }}
+              className="gb-asset-input"
             />
           </label>
         ))}
       </div>
-      {error ? <div role="alert" style={{ fontSize: 10, color: '#b42318' }}>{error}</div> : null}
-      <div style={rowStyle}>
-        <button type="button" style={{ ...buttonStyleSmall, flex: 1 }} onClick={apply}>Apply crop</button>
-        <button type="button" style={{ ...buttonStyleSmall, flex: 1 }} onClick={reset}>
-          <FiRotateCcw size={12} style={{ marginRight: 4 }} /> Reset crop
+      {error ? <div role="alert" className="gb-asset-crop-error">{error}</div> : null}
+      <div className="gb-asset-crop-actions">
+        <button type="button" className="gb-asset-button" onClick={reset}>
+          <FiRotateCcw aria-hidden size={13} /> Reset crop
         </button>
+        <button type="button" className="gb-asset-button gb-asset-button-primary" onClick={apply}>Apply crop</button>
       </div>
     </div>
   );
@@ -1133,10 +1196,10 @@ export function StylePanel() {
       style={{
         ...panelStyle,
         boxSizing: 'border-box',
-        width: 148,
+        width: selectedAsset ? ASSET_PANEL_WIDTH : 148,
         padding: 0,
         gap: 0,
-        border: 'none',
+        border: selectedAsset ? `1px solid ${wbTheme.border}` : 'none',
       }}
       onPointerDown={event => {
         event.stopPropagation();
@@ -1144,14 +1207,18 @@ export function StylePanel() {
       }}
     >
       <StyleOptionStyles />
+      {selectedAsset ? <AssetInspectorStyles /> : null}
       <div role="heading" aria-level={2}
-        style={{ fontSize: 12, fontWeight: 650, padding: '8px 6px 5px', borderBottom: '1px solid ' + wbTheme.border }}>
+        className={selectedAsset ? 'gb-asset-heading' : undefined}
+        style={selectedAsset ? undefined : { fontSize: 12, fontWeight: 650, padding: '8px 6px 5px', borderBottom: '1px solid ' + wbTheme.border }}>
+        {selectedAsset ? <FiImage aria-hidden size={16} /> : null}
         {title}
       </div>
       {locked ? <div style={{ padding: 6, fontSize: 11, color: wbTheme.textSoft }}>Locked selection</div> : <>
       {selectedAsset && !editingShape ? (
         <div
           data-glideboard-role="asset-inspector"
+          className="gb-asset-inspector"
           data-glideboard-ignore-shortcuts
           onPointerDown={event => event.stopPropagation()}
           onPointerUp={event => event.stopPropagation()}
@@ -1160,59 +1227,54 @@ export function StylePanel() {
           onKeyDown={event => event.stopPropagation()}
           onKeyUp={event => event.stopPropagation()}
         >
-		  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-			<AssetLifecycleCommands key={`commands:${selectedAsset.id}`} shapeId={selectedAsset.id as ShapeId} />
-			<AltTextField
-              key={`alt:${selectedAsset.id}`}
+          <AssetLifecycleCommands key={`commands:${selectedAsset.id}`} shapeId={selectedAsset.id as ShapeId} />
+          <AltTextField
+            key={`alt:${selectedAsset.id}`}
+            assetId={selectedAsset.id}
+            value={String(selectedAsset.props['altText'] ?? '')}
+            onCommit={value => updateAssetProp(selectedAsset.id as ShapeId, 'altText', value)}
+          />
+          {selectedAsset.type === 'raster-image' ? (
+            <RasterCropControls
+              key={`crop:${selectedAsset.id}`}
               assetId={selectedAsset.id}
-              value={String(selectedAsset.props['altText'] ?? '')}
-              onCommit={value => updateAssetProp(selectedAsset.id as ShapeId, 'altText', value)}
+              crop={(selectedAsset.props['crop'] as { x: number; y: number; w: number; h: number } | undefined)
+                ?? { x: 0, y: 0, w: 1, h: 1 }}
+              onCommit={value => updateAssetProp(selectedAsset.id as ShapeId, 'crop', value)}
             />
-            {selectedAsset.type === 'raster-image' ? (
+          ) : (
+            <>
               <div>
-                <div style={{ ...sectionTitleStyle, marginBottom: 6 }}>Crop</div>
-                <RasterCropControls
-                  key={`crop:${selectedAsset.id}`}
-                  assetId={selectedAsset.id}
-                  crop={(selectedAsset.props['crop'] as { x: number; y: number; w: number; h: number } | undefined)
-                    ?? { x: 0, y: 0, w: 1, h: 1 }}
-                  onCommit={value => updateAssetProp(selectedAsset.id as ShapeId, 'crop', value)}
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <div style={{ ...sectionTitleStyle, marginBottom: 6 }}>Color mode</div>
-                  <div style={rowStyle} role="group" aria-label="SVG color mode">
-                    <IconButton
-                      active={(selectedAsset.props['colorMode'] ?? 'native') === 'native'}
-                      onClick={() => updateAssetProp(selectedAsset.id as ShapeId, 'colorMode', 'native')}
-                    >Native</IconButton>
-                    <IconButton
-                      active={selectedAsset.props['colorMode'] === 'monochrome'}
-                      onClick={() => updateAssetProp(selectedAsset.id as ShapeId, 'colorMode', 'monochrome')}
-                    >Monochrome</IconButton>
-                  </div>
+                <div style={{ ...sectionTitleStyle, marginBottom: 6 }}>Color mode</div>
+                <div style={rowStyle} role="group" aria-label="SVG color mode">
+                  <IconButton
+                    active={(selectedAsset.props['colorMode'] ?? 'native') === 'native'}
+                    onClick={() => updateAssetProp(selectedAsset.id as ShapeId, 'colorMode', 'native')}
+                  >Native</IconButton>
+                  <IconButton
+                    active={selectedAsset.props['colorMode'] === 'monochrome'}
+                    onClick={() => updateAssetProp(selectedAsset.id as ShapeId, 'colorMode', 'monochrome')}
+                  >Monochrome</IconButton>
                 </div>
-                {selectedAsset.props['colorMode'] === 'monochrome' && <label style={{ display: 'grid', gridTemplateColumns: '1fr 32px', alignItems: 'center', gap: 8,
-                  fontSize: 10, color: wbTheme.textSoft }}>
-                  Theme color
-                  <input
-                    data-glideboard-ignore-shortcuts
-                    aria-label="Theme color"
-                    type="color"
-                    value={String(selectedAsset.props['themeColor'] ?? '#000000').slice(0, 7)}
-                    onInput={event => updateAssetProp(
-                      selectedAsset.id as ShapeId,
-                      'themeColor',
-                      event.currentTarget.value,
-                    )}
-                    style={{ width: 32, height: 26, padding: 2, borderRadius: 4, border: `1px solid ${wbTheme.border}` }}
-                  />
-                </label>}
-              </>
-            )}
-          </div>
+              </div>
+              {selectedAsset.props['colorMode'] === 'monochrome' && <label style={{ display: 'grid', gridTemplateColumns: '1fr 32px', alignItems: 'center', gap: 8,
+                fontSize: 10, color: wbTheme.textSoft }}>
+                Theme color
+                <input
+                  data-glideboard-ignore-shortcuts
+                  aria-label="Theme color"
+                  type="color"
+                  value={String(selectedAsset.props['themeColor'] ?? '#000000').slice(0, 7)}
+                  onInput={event => updateAssetProp(
+                    selectedAsset.id as ShapeId,
+                    'themeColor',
+                    event.currentTarget.value,
+                  )}
+                  style={{ width: 32, height: 26, padding: 2, borderRadius: 4, border: `1px solid ${wbTheme.border}` }}
+                />
+              </label>}
+            </>
+          )}
         </div>
       ) : null}
 

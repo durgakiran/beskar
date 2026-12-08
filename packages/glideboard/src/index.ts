@@ -1,5 +1,7 @@
 export { Glideboard } from './Glideboard.js';
 export { GlideboardController } from './GlideboardController.js';
+export type { GlideboardPreferences } from './boardPreferences.js';
+export type { GlideboardPreferenceStorage } from './boardPreferencesSync.js';
 export {
   AssetsPanel,
   GLIDEBOARD_ASSET_DRAG_JSON_TYPE,

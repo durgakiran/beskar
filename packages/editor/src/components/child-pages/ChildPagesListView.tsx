@@ -2,7 +2,7 @@
  * ChildPagesListView - renders child pages supplied by the consuming app.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Flex, Spinner, Text } from '@radix-ui/themes';
 import { NodeViewWrapper } from '@tiptap/react';
 import type { NodeViewProps } from '@tiptap/react';
@@ -65,29 +65,32 @@ export function ChildPagesListView({ node, editor }: NodeViewProps) {
   const [pages, setPages] = useState<ChildPageResult[]>([]);
   const [state, setState] = useState<'loading' | 'idle' | 'empty' | 'error'>('loading');
 
-  const loadPages = useCallback(async () => {
+  const [revision, setRevision] = useState(0);
+  const reload = () => setRevision(current => current + 1);
+
+  useEffect(() => handler?.subscribeToChanges?.(() => setRevision(current => current + 1)), [handler]);
+
+  useEffect(() => {
     if (!handler) {
       setState('error');
       return;
     }
-
-    setState('loading');
-    try {
-      const nextPages = handler.getPageHierarchy
-        ? await handler.getPageHierarchy()
-        : await handler.getChildPages?.();
-      const normalizedPages = nextPages ?? [];
-      setPages(normalizedPages);
-      setState(flattenTree(flatDepthToTree(normalizedPages)).length === 0 ? 'empty' : 'idle');
-    } catch {
-      setPages([]);
-      setState('error');
-    }
-  }, [handler]);
-
-  useEffect(() => {
+    let current = true;
+    const loadPages = async () => {
+      try {
+        const nextPages = await (handler.getPageHierarchy?.() ?? handler.getChildPages?.()) ?? [];
+        if (!current) return;
+        setPages(nextPages);
+        setState(nextPages.length ? 'idle' : 'empty');
+      } catch {
+        if (!current) return;
+        setPages([]);
+        setState('error');
+      }
+    };
     void loadPages();
-  }, [loadPages]);
+    return () => { current = false; };
+  }, [handler, revision]);
 
   const title = attrs.title?.trim() || 'Child pages';
   const tree = flatDepthToTree(pages);
@@ -136,7 +139,7 @@ export function ChildPagesListView({ node, editor }: NodeViewProps) {
               {handler ? 'Could not load child pages.' : 'Child pages are unavailable in this editor.'}
               </Text>
               {handler && (
-                <Button type="button" size="1" variant="soft" onClick={loadPages}>
+                <Button type="button" size="1" variant="soft" onClick={reload}>
                   Retry
                 </Button>
               )}

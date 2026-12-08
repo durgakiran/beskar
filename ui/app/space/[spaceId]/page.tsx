@@ -1,11 +1,11 @@
 
-import { Response, useGet, usePut } from "@http/hooks";
+import { Response, useWorkspaceGet, usePut } from "@http/hooks";
 import { Spinner, Flex } from "@radix-ui/themes";
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SpaceSummaryStat, StatusNotice, PageTree, PageTreeNode, InlineEditable } from "@components/primitives";
 import { FiHome, FiSettings, FiPlus } from "react-icons/fi";
-import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
+import { Link, useParams, useLocation } from "react-router-dom";
 import { useSpaceAddPage } from "./SpaceAddPageContext";
 import { useBrowserTabTitle } from "app/core/hooks/useBrowserTabTitle";
 
@@ -31,13 +31,12 @@ interface IPageList {
 export default function Page() {
     const { spaceId } = useParams() as any;
     const pathname = useLocation().pathname;
-    const navigate = useNavigate();
 
     // Fetch Space Details
-    const [{ isLoading, data, errors }, fetchDetails] = useGet<Response<SpaceDetails>>(`space/${spaceId}/details`);
+    const [{ isLoading, data, errors }] = useWorkspaceGet<Response<SpaceDetails>>(`space/${spaceId}/details`);
 
     // Fetch Pages (for mobile inline view)
-    const [{ data: pagesData, isLoading: pagesLoading }, fetchPages] = useGet<Response<IPageList[]>>(`space/${spaceId}/page/list`);
+    const [{ data: pagesData, isLoading: pagesLoading }] = useWorkspaceGet<Response<IPageList[]>>(`space/${spaceId}/page/list`);
 
     // Local state for optimistic updates
     const [localName, setLocalName] = useState("");
@@ -57,23 +56,6 @@ export default function Page() {
             ...updates
         });
     };
-
-    useEffect(() => {
-        fetchDetails();
-        fetchPages();
-    }, [fetchDetails, fetchPages]);
-
-    useEffect(() => {
-        const refresh = (event: Event) => {
-            if ((event as CustomEvent).detail?.spaceId === spaceId) fetchPages();
-        };
-        window.addEventListener("pages-moved", refresh);
-        window.addEventListener("pages-reordered", refresh);
-        return () => {
-            window.removeEventListener("pages-moved", refresh);
-            window.removeEventListener("pages-reordered", refresh);
-        };
-    }, [fetchPages, spaceId]);
 
     // Sync local state when initial data arrives
     useEffect(() => {
@@ -263,7 +245,6 @@ export default function Page() {
                         <PageTree
                             nodes={treeNodes}
                             onAddChild={(id) => openAddPage(id)}
-                            onSelect={(id) => navigate(`/space/${spaceId}/view/${id}`)}
                         />
                     ) : (
                         <p className="text-[13px] italic text-neutral-400 px-1 py-1">No pages yet</p>

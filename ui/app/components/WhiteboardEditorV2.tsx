@@ -1,4 +1,6 @@
+import { workspaceMutationSucceeded } from 'app/core/http/workspaceQueries';
 import WhiteboardHistoryV2 from './WhiteboardHistoryV2';
+import { EditorPresence, type Collaborator } from 'app/core/editor/collaborators/EditorPresence';
 import { DocumentTitle, updateTitle } from 'app/core/editor/textarea/DocumentTitle';
 import { whiteboardTitle, WHITEBOARD_TITLE_KEY } from 'app/core/whiteboard/v2/collaborativeTitle';
 import { uint8ArrayToBase64 } from 'app/core/utils/base64';
@@ -12,7 +14,7 @@ import { Button, Flex, Spinner, Text } from '@radix-ui/themes';
 import { useNavigate } from 'react-router-dom';
 import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
-import { createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig } from '@durgakiran/glideboard';
+import { createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig, type GlideboardPreferenceStorage } from '@durgakiran/glideboard';
 import { getSignalingUrl } from 'app/core/signaling';
 import { getApiV1Base } from 'app/core/http/apiBase';
 import { useWhiteboardSwipeGuard } from 'app/core/whiteboard/useWhiteboardSwipeGuard';
@@ -23,6 +25,7 @@ import { IndexedDbYjsRecoveryAdapter } from 'app/core/whiteboard/durability/Inde
 import type { DurabilityStatus, RecoveryWrite } from 'app/core/whiteboard/durability/types';
 import { WhiteboardAssetHttpAdapterV2 } from 'app/core/whiteboard/v2/WhiteboardAssetHttpAdapterV2';
 import { boardUrl, jsonRequest, post, sequence, WhiteboardApiError, type PublishedBoard } from 'app/core/whiteboard/v2/api';
+import { whiteboardPreferenceStorage } from 'app/core/whiteboard/v2/preferenceStorage';
 import { includeCanvasBackground } from 'app/core/whiteboard/canvas/canvas-background.js';
 import { WhiteboardCanvas } from 'app/core/whiteboard/canvas/WhiteboardCanvas';
 
@@ -33,6 +36,8 @@ interface Session {
     provider: WebrtcProvider;
     durability: IncrementalCheckpointSession;
     user: { id: string; name: string; color: string };
+    preferencesKey: string;
+    preferenceStorage: GlideboardPreferenceStorage;
     collaboration: GlideboardCollaborationConfig;
     assetStorage: WhiteboardAssetHttpAdapterV2;
     assetResolutionContext: { documentId: string };
@@ -61,7 +66,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
     const [accessDenied, setAccessDenied] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const busyRef = useRef(false);
-    const [peers, setPeers] = useState<string[]>([]);
+    const [peers, setPeers] = useState<Collaborator[]>([]);
     const pendingPublish = useRef<{ key: string; body: unknown } | null>(null);
     const titleStorage = useRef('');
     const boardRef = useCallback((handle: GlideboardHandle | null) => setBoard(handle), []);
@@ -185,6 +190,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     updateEncoding: 'yjs-update-v1', update: uint8ArrayToBase64(new Uint8Array([0, 0])),
                     title: normalized, restoreGeneration: generation,
                 }, change.key, abort.signal)).then(receipt => {
+                    workspaceMutationSucceeded('POST', `editor/space/${encodeURIComponent(space)}/whiteboard/${encodeURIComponent(page)}/checkpoint`, { title: normalized });
                     if (pendingTitle.current === change) {
                         pendingTitle.current = null;
                         localStorage.removeItem(titleStorage.current);
@@ -251,6 +257,8 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
             const boardIdentity = `v2:${space}:${page}`;
             const assetStorage = new WhiteboardAssetHttpAdapterV2({ spaceId: space, pageId: page, signal: abort.signal });
             owned = { doc, signal: abort.signal, provider, durability: incremental, user: collaborationUser, sync, saveTitle,
+                preferencesKey: JSON.stringify([`${space}:${page}`, user.id]),
+                preferenceStorage: whiteboardPreferenceStorage(space, page, user.id),
                 assetStorage, assetResolutionContext: { documentId: boardIdentity },
                 collaboration: { doc, provider: boardProvider, user: collaborationUser, boardIdentity, bootstrapRevision: loaded.manifest.headSequence, checkpointOnDemand: true } };
             unsubscribe = incremental.subscribeStatus(() => {
@@ -271,17 +279,22 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                     }
                 });
             };
-            let visiblePeerNames: string[] | undefined;
+            let visiblePeers: Collaborator[] = [];
             const updatePeers = () => {
                 if (!active) return;
                 const states = provider.awareness.getStates();
-                const names = safeAwarenessEntries(states).map(({ user }) => user.name);
-                // Cursor motion also emits a presence change. Only update the
-                // header when the peer names it displays have changed.
-                const previousNames = visiblePeerNames;
-                if (names.length !== previousNames?.length || names.some((name, index) => name !== previousNames[index])) {
-                    visiblePeerNames = names;
-                    setPeers(names);
+                const peersById = new Map<string, Collaborator>();
+                for (const { user } of safeAwarenessEntries(states)) {
+                    if (!peersById.has(user.id)) peersById.set(user.id, user);
+                }
+                const peers = [...peersById.values()];
+                // Cursor motion emits awareness changes too. Render only when the roster changes.
+                if (peers.length !== visiblePeers.length || peers.some(({ id, name, color }, index) => {
+                    const previous = visiblePeers[index];
+                    return id !== previous.id || name !== previous.name || color !== previous.color;
+                })) {
+                    visiblePeers = peers;
+                    setPeers(peers);
                 }
                 const newer = [...states.entries()].some(([client, value]) => {
                     if (client === provider.awareness.clientID) return false;
@@ -433,7 +446,7 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
                 className="whiteboard-title" disabled={busy || accessDenied}
                 onBlur={() => { void session.saveTitle().catch(e => setError(e.message)); }} />}
             <Text size="1" role="status">{titlePending ? 'Title unsaved' : status?.phase === 'clean' ? 'Saved' : status?.phase === 'saving' ? 'Saving…' : status?.phase === 'offline' ? 'Saved locally' : status?.phase === 'dirty' ? 'Unsaved' : 'Save error'}</Text>
-            <Text size="1" title={peers.join(', ')}>{Math.max(1, peers.length)} editing</Text>
+            {!accessDenied && <EditorPresence collaborators={peers} />}
             <WhiteboardHistoryV2 key={session.doc.guid} spaceId={space} pageId={page} signal={session.signal} canRestore={!accessDenied && !busy}
                 onRestored={() => {
                     if (activeSession.current !== session || session.signal.aborted) return;
@@ -445,8 +458,9 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
         {error || syncError || status?.error ? <Text role="alert" color="red" size="2" mx="4">{error || syncError || status?.error?.message}</Text> : null}
         {notice ? <Text role="status" color="green" size="2" mx="4">{notice}</Text> : null}
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-            <WhiteboardCanvas boardRef={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} collaboration={session.collaboration}
-                assetStorage={session.assetStorage} assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
+            <WhiteboardCanvas boardRef={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} preferencesKey={session.preferencesKey}
+                collaboration={session.collaboration} preferenceStorage={session.preferenceStorage} assetStorage={session.assetStorage}
+                assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
         </div>
     </div>;
 }

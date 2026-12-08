@@ -68,7 +68,9 @@ export function SidebarPageItem({
                     ) : null}
                 </div>
                 {href ? (
-                    <Link to={href} onClick={() => onSelect?.(id)} aria-current={active ? "page" : undefined} className={linkClass}>
+                    <Link to={href} onClick={event => {
+                        if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onSelect?.(id);
+                    }} aria-current={active ? "page" : undefined} className={linkClass}>
                         {label}
                     </Link>
                 ) : (

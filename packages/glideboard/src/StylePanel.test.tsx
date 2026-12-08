@@ -482,6 +482,29 @@ describe('StylePanel asset inspector', () => {
 		}
 	});
 
+  it('downloads selected vectors as standalone SVG without raster storage', async () => {
+    const controller = new GlideboardController({ sessionKey: 'vector-download-panel' });
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:vector-download');
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    try {
+      const assetId = importTestAsset(controller, 'sanitized-svg', 'asset:panel-download-svg');
+      const shapeId = controller.editor.createShape({ type: 'sanitized-svg', x: 0, y: 0, props: { w: 20, h: 10, assetId } });
+      controller.editor.setSelectedShapeIds([shapeId]);
+      const view = renderPanel(controller);
+      fireEvent.click(view.getByRole('button', { name: 'Download' }));
+      await waitFor(() => expect(view.getByRole('status').textContent).toContain('Download started'));
+      const blob = createObjectURL.mock.calls[0]![0];
+      expect(blob.type).toBe('image/svg+xml');
+      const svg = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml');
+      expect(svg.documentElement.localName).toBe('svg');
+      expect(svg.querySelectorAll('path')).toHaveLength(1);
+    } finally {
+      click.mockRestore();
+      await controller.dispose();
+    }
+  });
+
   it('treats replacement and download cancellation as terminal aborts without error alerts', async () => {
     const controller = new GlideboardController({ sessionKey: 'asset-command-aborts' });
     try {
