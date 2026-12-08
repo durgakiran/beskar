@@ -7,13 +7,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { createEditor, getMutableStoreForTesting } from './editor';
 import { ArrowPlugin, ArrowUtil } from './shapes/ArrowUtil';
 import { BoxUtil } from './shapes/BoxUtil';
+import { GroupUtil } from './shapes/GroupUtil';
 import { ArrowTool } from './tools/ArrowTool';
 import { SelectTool } from './tools/SelectTool';
 import { BoxTool } from './tools/BoxTool';
 import { sid, bid } from './types';
 import type { ShapeId, BindingId, AnyRecord } from './types';
 
-const BoxPlugin = { id: 'box', shapes: [BoxUtil as any] };
+const BoxPlugin = { id: 'box', shapes: [BoxUtil as any, GroupUtil as any] };
 
 function makeEditor() {
   return createEditor({
@@ -103,6 +104,53 @@ describe('T4.1-02: onAfterChangeToShape fires on updateShape', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     const binding = spy.mock.calls[0]![0] as AnyRecord;
     expect(binding.id).toBe(bid('bind2'));
+  });
+
+  it('nudges grouped nodes and their bound terminals in one undoable command', () => {
+    const ed = makeEditor();
+    const root = ed.createShape(boxShape('mind-map-root', 100, 100));
+    const branch = ed.createShape(boxShape('mind-map-branch', 380, 100));
+    const arrow = ed.createShape(arrowShape('mind-map-connector', 300, 150));
+    const group = ed.groupShapes([root, branch, arrow]);
+    ed.updateShape(group, { rotation: Math.PI / 4 });
+    ed.createBinding({
+      ...makeBinding('mind-map-start', 'mind-map-connector', 'mind-map-root'),
+      props: { terminal: 'start', normalizedAnchor: { x: 1, y: 0.5 }, fromEdge: 'right' },
+    } as unknown as AnyRecord);
+    ed.createBinding({
+      ...makeBinding('mind-map-end', 'mind-map-connector', 'mind-map-branch'),
+      props: { terminal: 'end', normalizedAnchor: { x: 0, y: 0.5 }, fromEdge: 'left' },
+    } as unknown as AnyRecord);
+
+    ed.updateShape(root, {});
+    ed.updateShape(branch, {});
+
+    const expectAttached = () => {
+      const shape = ed.getShape(arrow) as ReturnType<typeof arrowShape>;
+      const start = ed.localToPage(arrow, shape.props.start.point);
+      const end = ed.localToPage(arrow, shape.props.end.point);
+      const rootAnchor = ed.localToPage(root, { x: 200, y: 50 });
+      const branchAnchor = ed.localToPage(branch, { x: 0, y: 50 });
+      expect(start.x).toBeCloseTo(rootAnchor.x, 7);
+      expect(start.y).toBeCloseTo(rootAnchor.y, 7);
+      expect(end.x).toBeCloseTo(branchAnchor.x, 7);
+      expect(end.y).toBeCloseTo(branchAnchor.y, 7);
+    };
+    const branchPosition = () => ed.localToPage(branch, { x: 0, y: 0 });
+    const before = branchPosition();
+    expectAttached();
+
+    ed.nudgeShapes([branch], { x: 0, y: 10 });
+    expect(branchPosition().y).toBeCloseTo(before.y + 10, 7);
+    expectAttached();
+
+    ed.undo();
+    expect(branchPosition().y).toBeCloseTo(before.y, 7);
+    expectAttached();
+
+    ed.redo();
+    expect(branchPosition().y).toBeCloseTo(before.y + 10, 7);
+    expectAttached();
   });
 
   it('moves a bound arrow terminal when the target rotates', () => {

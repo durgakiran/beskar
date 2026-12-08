@@ -1229,13 +1229,15 @@ export class GlideEditor {
         }
         // Binding lifecycle writes join this same root transaction. If a hook
         // throws, neither the target update nor any hook-generated write commits.
-        const bindings = this.store.getBindingsToShape(id);
-        for (const binding of bindings) {
-          const util = this._bindingUtils.get(binding.type);
-          util?.onAfterChangeToShape?.(binding);
-        }
+        this._notifyBindingsAfterShapeChange(id);
       },
     });
+  }
+
+  private _notifyBindingsAfterShapeChange(id: ShapeId): void {
+    for (const binding of this.store.getBindingsToShape(id)) {
+      this._bindingUtils.get(binding.type)?.onAfterChangeToShape?.(binding);
+    }
   }
 
   private _reparentArrowRoute(arrow: ArrowShape, parentId: PageId | ShapeId) {
@@ -1718,7 +1720,7 @@ export class GlideEditor {
       const local = this.pageDeltaToParent(shape.parentId, delta);
       patches.set(shape.id as ShapeId, { x: shape.x + local.x, y: shape.y + local.y });
     }
-    this._applyShapePatches(commandId, label, patches);
+    this._applyShapePatches(commandId, label, patches, { syncBindings: true });
   }
 
   private _getResizePatch(shape: GlideShape, width: number, height: number, constrainAspect: boolean): Partial<GlideShape> {
@@ -1755,6 +1757,7 @@ export class GlideEditor {
 
   private _applyShapePatches(
     commandId: string, label: string, patches: ReadonlyMap<ShapeId, Partial<GlideShape>>,
+    { syncBindings = false } = {},
   ): void {
     if (patches.size === 0) return;
     this.executeCommand({
@@ -1766,6 +1769,10 @@ export class GlideEditor {
             ...patch,
             ...(patch.props ? { props: { ...(record['props'] as AnyRecord), ...(patch.props as AnyRecord) } } : {}),
           }));
+        }
+        if (syncBindings) {
+          // Resolve terminals after every target has its final position.
+          for (const id of patches.keys()) this._notifyBindingsAfterShapeChange(id);
         }
       },
     });
