@@ -70,8 +70,9 @@ export function WhiteboardApp({
   const assetImportJobs = useSignalValue(controller.assetImportJobsSignal) ?? [];
   const assetPlacement = useSignalValue(controller.assetPlacementSignal) ?? null;
   const [contextMenuPosition, setContextMenuPosition] = React.useState<{ x: number; y: number } | null>(null);
-  const [layersOpen, setLayersOpen] = React.useState(false);
-  const [assetsOpen, setAssetsOpen] = React.useState(false);
+  const openPanel = useSignalValue(controller.openPanelSignal);
+  const layersOpen = openPanel === 'layers' && !readOnly;
+  const assetsOpen = openPanel === 'assets' && Boolean(assetLibraryProvider);
   const [isFileDragActive, setIsFileDragActive] = React.useState(false);
   const [importNotices, setImportNotices] = React.useState<readonly AssetImportNotice[]>([]);
   const [latestImportCorrelationToken, setLatestImportCorrelationToken] = React.useState<string | null>(null);
@@ -99,7 +100,7 @@ export function WhiteboardApp({
   }, []);
 
   const closeAssets = React.useCallback(() => {
-    setAssetsOpen(false);
+    if (controller.openPanelSignal.peek() === 'assets') controller.openPanelSignal.value = null;
     controller.getCanvasElement()?.focus();
   }, [controller]);
 
@@ -123,8 +124,7 @@ export function WhiteboardApp({
     { origin, preserveTool }: { origin?: { x: number; y: number }; preserveTool?: boolean } = {},
   ) => {
     if (readOnly || files.length === 0) return;
-    setLayersOpen(false);
-    setAssetsOpen(false);
+    controller.openPanelSignal.value = null;
     const viewport = editor.camera.getViewportBounds();
     const anchor = origin ?? { x: viewport.x + viewport.w / 2 - 160, y: viewport.y + viewport.h / 2 - 120 };
     for (let index = 0; index < files.length; index += 1) {
@@ -719,12 +719,10 @@ export function WhiteboardApp({
         assetsOpen={assetsOpen}
         assetsAvailable={Boolean(assetLibraryProvider)}
         onToggleLayers={() => {
-          setAssetsOpen(false);
-          setLayersOpen(open => !open);
+          controller.openPanelSignal.value = layersOpen ? null : 'layers';
         }}
         onToggleAssets={() => {
-          setLayersOpen(false);
-          setAssetsOpen(open => !open);
+          controller.openPanelSignal.value = assetsOpen ? null : 'assets';
         }}
         onRequestAssetImport={requestAssetImport}
         onCopy={copyPortableSelection}

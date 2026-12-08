@@ -6,7 +6,7 @@ import RoleChip from "@components/settings/RoleChip";
 import RoleSelectMenu from "@components/settings/RoleSelectMenu";
 import MemberActions from "@components/settings/MemberActions";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useDelete, useGet, usePut } from "@http/hooks";
+import { Response, useDelete, useWorkspaceGet, usePut } from "@http/hooks";
 import { Button, Spinner } from "@radix-ui/themes";
 import { spaceSettingsPaths } from "../../../../core/queries/space/settings";
 import type { SpaceMember } from "../types";
@@ -27,9 +27,9 @@ type SpaceState = {
 export default function Page() {
     const { spaceId } = useParams() as any;
     const navigate = useNavigate();
-    const [{ isLoading, data, errors }, fetchUsers] = useGet<Response<SpaceMember[]>>(spaceSettingsPaths.users(spaceId));
-    const [{ data: profileData, isLoading: profileLoading }, getProfile] = useGet<Response<Profile>>("profile/details");
-    const [{ data: spaceDetails }, fetchSpaceDetails] = useGet<Response<SpaceState>>(`space/${spaceId}/details`);
+    const [{ isLoading, data, errors }] = useWorkspaceGet<Response<SpaceMember[]>>(spaceSettingsPaths.users(spaceId));
+    const [{ data: profileData, isLoading: profileLoading }] = useWorkspaceGet<Response<Profile>>("profile/details");
+    const [{ data: spaceDetails }] = useWorkspaceGet<Response<SpaceState>>(`space/${spaceId}/details`);
     const [{ data: roleData, errors: roleErrors, isLoading: roleLoading }, changeRole] = usePut<Response<SpaceMember>, { userId: string; role: string }>(
         spaceSettingsPaths.changeMemberRole(spaceId)
     );
@@ -39,24 +39,16 @@ export default function Page() {
     const [toast, setToast] = useState<{ type: "success" | "warning"; message: string } | null>(null);
 
     useEffect(() => {
-        fetchUsers();
-        getProfile();
-        fetchSpaceDetails();
-    }, [fetchUsers, getProfile, fetchSpaceDetails]);
-
-    useEffect(() => {
         if (roleData?.data) {
             setToast({ type: "success", message: "Member role updated" });
-            fetchUsers();
         }
-    }, [roleData, fetchUsers]);
+    }, [roleData]);
 
     useEffect(() => {
         if (removedData?.data?.removed) {
             setToast({ type: "success", message: "Member removed from space" });
-            fetchUsers();
         }
-    }, [removedData, fetchUsers]);
+    }, [removedData]);
 
     useEffect(() => {
         if (roleErrors) {

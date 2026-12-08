@@ -123,6 +123,7 @@ export interface InternalResourceMetadata extends InternalResourceResult {
 }
 
 export interface InternalResourceHandler {
+  subscribeToChanges?: (context: InternalResourceContext, refresh: () => void) => () => void;
   appBaseUrl: string;
   /** Optional canonical destination for legacy references and search results. */
   getResourceUrl?: (resourceId: string, resourceType: InternalResourceType, context?: InternalResourceContext) => string;
@@ -167,6 +168,7 @@ export interface ChildPageResult {
 }
 
 export interface ChildPagesHandler {
+  subscribeToChanges?: (refresh: () => void) => () => void;
   /**
    * The consuming app should bind current page context into this handler.
    * The editor intentionally does not know page IDs or auth tokens.

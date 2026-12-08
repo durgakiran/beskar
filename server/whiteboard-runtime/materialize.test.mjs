@@ -142,8 +142,11 @@ test('rejects invalid raster identities, metadata, payload URLs and unsupported 
  for (const record of cases) { const doc = new Y.Doc(); put(doc, record); assert.throws(() => inspect(doc), error => error.code === 'assets'); }
 });
 
-function vector() {
- const canonical = { viewBox: [0, 0, 10, 20], width: 10, height: 20, paths: [{ d: 'M 0 0 L 10 20', fill: 'none', stroke: '#fff' }] };
+function vector(extended = false) {
+ const path = { d: 'M 0 0 L 10 20', fill: 'none', stroke: '#fff',
+   ...(extended ? { strokeDasharray: [2, 4], transform: [1, 0, 0, 1, 5, 7] } : {}) };
+ const canonical = { viewBox: [0, 0, 10, 20], width: 10, height: 20,
+   ...(extended ? { clipToViewBox: [2, 3] } : {}), paths: [path] };
  const content = JSON.stringify(canonical), digest = createHash('sha256').update(content).digest('hex');
  return { id: `asset:sha256:${digest}`, kind: 'asset', type: 'sanitized-svg', schemaVersion: 1,
    props: { hash: digest, mimeType: 'image/svg+xml', sanitizerVersion: 1, byteLength: Buffer.byteLength(content), ...canonical }, meta: {} };
@@ -153,6 +156,7 @@ test('validates self-contained vector content independently of raster catalog de
  const doc = new Y.Doc(), asset = vector(); put(doc, asset); put(doc, shape(asset));
  assert.deepEqual(inspect(doc).assets, []);
  put(doc, raster()); assert.equal(inspect(doc).assets.length, 1);
+ put(doc, vector(true)); assert.equal(inspect(doc).assets.length, 1);
  for (const modify of [
    asset => { asset.props.paths[0].stroke = 'url(https://example.test/image.png)'; },
    asset => { asset.props.paths[0].href = 'https://example.test/image.png'; },
@@ -161,6 +165,8 @@ test('validates self-contained vector content independently of raster catalog de
    asset => { asset.props.paths[0].d = 'M 0 0 L 9 20'; },
    asset => { asset.props.byteLength++; },
    asset => { asset.props.width++; },
+   asset => { asset.props.paths[0].transform = [1, 0, 0, 1, 1e9, 0]; },
+   asset => { asset.props.paths[0].strokeDasharray = [2, -3]; },
  ]) { const bad = vector(), d = new Y.Doc(); modify(bad); put(d, bad); assert.throws(() => inspect(d), error => error.code === 'assets'); }
 });
 

@@ -24,7 +24,7 @@ vi.mock("@durgakiran/glideboard", () => ({
         .filter(([, state]) => Boolean(state?.user))
         .map(([clientId, state]) => ({ clientId, user: state.user, cursor: state.cursor ?? null })),
     Glideboard: React.forwardRef(function MockGlideboard(
-        { readOnly, collaboration, sessionKey, assetStorage, assetResolutionContext }: any,
+        { readOnly, collaboration, sessionKey, preferencesKey, assetStorage, assetResolutionContext }: any,
         ref: React.ForwardedRef<unknown>,
     ) {
         const [handleReady, setHandleReady] = React.useState(!glideboardMock.deferHandle);
@@ -91,6 +91,7 @@ vi.mock("@durgakiran/glideboard", () => ({
             "data-readonly": String(readOnly),
             "data-has-provider": String(Boolean(collaboration?.provider)),
             "data-session-key": sessionKey,
+            "data-preferences-key": preferencesKey,
             "data-record-ids": Array.from(
                 collaboration.doc.getMap("glideboard-records").keys(),
             ).sort().join(","),
@@ -185,6 +186,7 @@ describe("WhiteboardEditor", () => {
         await waitFor(() => expect(screen.getByTestId("glideboard")).not.toBeNull());
         expect(screen.getByTestId("glideboard").getAttribute("data-readonly")).toBe("true");
         expect(screen.getByTestId("glideboard").getAttribute("data-session-key")).toBe("space-1:2");
+        expect(screen.getByTestId("glideboard").getAttribute("data-preferences-key")).toBe(JSON.stringify(["space-1:2", "user-1"]));
         expect(fetchMock).toHaveBeenCalledWith(
             "/editor/space/space-1/whiteboard/2",
             expect.objectContaining({ credentials: "include", signal: expect.any(AbortSignal) }),

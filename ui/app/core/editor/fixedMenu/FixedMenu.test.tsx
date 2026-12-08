@@ -110,6 +110,29 @@ describe('document top toolbar', () => {
         expect((screen.getByRole('button', { name: 'Select text to add a comment' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it('keeps the phone toolbar short and makes formatting and comments available in Tools', async () => {
+        const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(342);
+        try {
+            const { editor } = setup();
+            expect(screen.queryByRole('button', { name: 'Bold (Ctrl/⌘ B)' })).toBeNull();
+            expect(screen.getByRole('button', { name: 'Insert' })).toBeTruthy();
+            expect(screen.getByRole('button', { name: 'Comments' })).toBeTruthy();
+
+            const comment = vi.fn();
+            editor.view.dom.addEventListener('beskar:add-comment', comment);
+            const tools = screen.getByRole('button', { name: 'More editing tools' });
+            fireEvent.click(tools);
+            const popup = await screen.findByRole('dialog', { name: 'More editing tools' });
+            fireEvent.click(within(popup).getByRole('button', { name: 'Bold (Ctrl/⌘ B)' }));
+            expect(editor.isActive('bold')).toBe(true);
+            if (!screen.queryByRole('dialog', { name: 'More editing tools' })) fireEvent.click(tools);
+            fireEvent.click(await screen.findByRole('button', { name: 'Add comment' }));
+            expect(comment).toHaveBeenCalledOnce();
+        } finally {
+            width.mockRestore();
+        }
+    });
+
     it('disables editing tools before the document is ready', () => {
         setup(false);
         expect((screen.getByRole('button', { name: 'Insert' }) as HTMLButtonElement).disabled).toBe(true);

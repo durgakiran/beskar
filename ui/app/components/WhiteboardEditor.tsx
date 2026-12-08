@@ -1,6 +1,7 @@
 import "@durgakiran/glideboard/styles.css";
 
 import { useGet, type Response as ApiResponse } from "@http/hooks";
+import { whiteboardPreferenceStorage } from "app/core/whiteboard/v2/preferenceStorage";
 import { useCallback, useEffect, useMemo, useState, useRef, type Ref } from "react";
 import * as Y from "yjs";
 import { WebrtcProvider } from "y-webrtc";
@@ -15,6 +16,7 @@ import {
     safeAwarenessEntries,
     type GlideboardAssetStorage,
     type GlideboardHandle,
+    type GlideboardPreferenceStorage,
 } from "@durgakiran/glideboard";
 import { IndexedDbYjsRecoveryAdapter } from "app/core/whiteboard/durability/IndexedDbYjsRecoveryAdapter";
 import { UnavailableYjsRecoveryAdapter } from "app/core/whiteboard/durability/UnavailableYjsRecoveryAdapter";
@@ -270,6 +272,10 @@ export default function WhiteboardEditor({
         const color = `#${[r, g, b].map(x => x.toString(16).padStart(2, '0')).join('')}`;
         return { id: profileData.data.id, name: profileData.data.name, color };
     }, [profileData]);
+    const accountId = collaborationUser?.id;
+    const preferenceStorage = useMemo(() => accountId
+        ? whiteboardPreferenceStorage(spaceId, pageId, accountId)
+        : undefined, [spaceId, pageId, accountId]);
 
     const whiteboardAssetStorage = useMemo<GlideboardAssetStorage>(() => {
         const apiV1 = getApiV1Base({ fallbackBase: import.meta.env.VITE_IMAGE_SERVER_URL });
@@ -991,7 +997,7 @@ export default function WhiteboardEditor({
 
                 {/* Canvas */}
                 <div style={{ flex: 1, position: 'relative', minHeight: 0, minWidth: 0 }}>
-                    <WhiteboardCanvas boardRef={handleBoardRef} sessionKey={documentSessionKey} yDoc={yDoc} provider={provider} fetchErr={fetchErr} readOnly={readOnly || migrationDetected} collaborationUser={collaborationUser} bootstrapRevision={boardData?.durableRevision ?? "0"} documentId={String(boardData?.docId ?? "")} assetStorage={whiteboardAssetStorage} />
+                    <WhiteboardCanvas boardRef={handleBoardRef} sessionKey={documentSessionKey} yDoc={yDoc} provider={provider} fetchErr={fetchErr} readOnly={readOnly || migrationDetected} collaborationUser={collaborationUser} bootstrapRevision={boardData?.durableRevision ?? "0"} documentId={String(boardData?.docId ?? "")} assetStorage={whiteboardAssetStorage} preferenceStorage={preferenceStorage} />
                 </div>
             </div>
         );
@@ -1000,7 +1006,7 @@ export default function WhiteboardEditor({
     // View mode: render canvas directly, no sub-header
     return (
         <div ref={swipeGuardRef} style={{ width: '100%', height: fillParent ? '100%' : 'calc(100vh - 120px)' }}>
-            <WhiteboardCanvas boardRef={handleBoardRef} sessionKey={documentSessionKey} yDoc={yDoc} provider={provider} fetchErr={fetchErr} readOnly={readOnly} collaborationUser={collaborationUser} bootstrapRevision={boardData?.durableRevision ?? "0"} documentId={String(boardData?.docId ?? "")} assetStorage={whiteboardAssetStorage} />
+            <WhiteboardCanvas boardRef={handleBoardRef} sessionKey={documentSessionKey} yDoc={yDoc} provider={provider} fetchErr={fetchErr} readOnly={readOnly} collaborationUser={collaborationUser} bootstrapRevision={boardData?.durableRevision ?? "0"} documentId={String(boardData?.docId ?? "")} assetStorage={whiteboardAssetStorage} preferenceStorage={preferenceStorage} />
         </div>
     );
 }
@@ -1016,6 +1022,7 @@ function WhiteboardCanvas({
     bootstrapRevision,
     documentId,
     assetStorage,
+    preferenceStorage,
 }: {
     boardRef: Ref<GlideboardHandle>;
     sessionKey: string;
@@ -1027,6 +1034,7 @@ function WhiteboardCanvas({
     bootstrapRevision: string;
     documentId: string;
     assetStorage: GlideboardAssetStorage;
+    preferenceStorage?: GlideboardPreferenceStorage;
 }) {
     if (fetchErr) {
         return <Flex>Error loading whiteboard.</Flex>;
@@ -1045,6 +1053,8 @@ function WhiteboardCanvas({
             <Glideboard
                 ref={boardRef}
                 sessionKey={sessionKey}
+                preferencesKey={collaborationUser?.id ? JSON.stringify([sessionKey, collaborationUser.id]) : undefined}
+                preferenceStorage={preferenceStorage}
                 collaboration={collaborationProps}
                 readOnly={readOnly}
                 assetStorage={assetStorage}

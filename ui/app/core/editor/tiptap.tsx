@@ -1,3 +1,4 @@
+import { subscribeToPageChanges } from '../http/workspaceQueries';
 import { getDesktopYouTubeHandler } from '../desktop/youtube';
 import { attachmentPreview } from "./attachmentPreview";
 import { contentUrl } from 'app/core/whiteboard/v2/api';
@@ -88,6 +89,7 @@ interface TipTapProps {
     isInlineMessageSidePanelOpen?: boolean;
     setIsInlineMessageSidePanelOpen?: (open: boolean) => void;
     commentPresentation?: "docked" | "bottom-sheet";
+    onNavigate?: (path: string) => void;
 }
 
 const MAX_DEFAULT_WIDTH = 760;
@@ -118,6 +120,7 @@ export function TipTap({
     ydoc,
     onDocAttachmentsChange,
     isInlineMessageSidePanelOpen = false,
+    onNavigate,
     setIsInlineMessageSidePanelOpen,
     commentPresentation = "docked",
 }: TipTapProps) {
@@ -297,8 +300,10 @@ export function TipTap({
             return Array.isArray(response.data) ? response.data : [];
         };
 
+        const subscribeToChanges = (context: { spaceId?: string }, refresh: () => void) => subscribeToPageChanges(context.spaceId || spaceId, refresh);
         return {
             appBaseUrl,
+            subscribeToChanges,
             getResourceUrl(resourceId, _resourceType, context) {
                 return context?.href || `${appBaseUrl}/space/${encodeURIComponent(context?.spaceId || spaceId)}/view/${encodeURIComponent(resourceId)}`;
             },
@@ -344,11 +349,15 @@ export function TipTap({
                 };
             },
             navigateToResource(resourceId: string, _resourceType: InternalResourceType, context?: { spaceId?: string; href?: string }) {
-                if (typeof window === "undefined") return;
-                window.location.href = context?.href || `/space/${encodeURIComponent(context?.spaceId || spaceId)}/view/${encodeURIComponent(resourceId)}`;
+                const path = `/space/${encodeURIComponent(context?.spaceId || spaceId)}/view/${encodeURIComponent(resourceId)}`;
+                let url: URL | undefined;
+                try { if (context?.href) url = new URL(context.href, window.location.href); } catch { /* Use the canonical path. */ }
+                const suffix = url?.origin === window.location.origin && url.protocol === window.location.protocol && url.pathname === path
+                    ? url.search + url.hash : "";
+                onNavigate?.(path + suffix);
             },
         };
-    }, [spaceId]);
+    }, [spaceId, onNavigate]);
 
     const externalLinkHandler = spaceId ? sharedExternalLinkHandler : undefined;
 
@@ -389,17 +398,18 @@ export function TipTap({
             }));
         };
 
+        const subscribeToChanges = (refresh: () => void) => subscribeToPageChanges(spaceId, refresh);
         return {
+            subscribeToChanges,
             async getPageHierarchy() {
                 const response = await fetchJson<{ data?: PageDescendant[] }>(`space/${spaceId}/page/${id}/descendants`);
                 return mapDescendants(Array.isArray(response.data) ? response.data : []);
             },
             navigateToChildPage(pageId: string) {
-                if (typeof window === "undefined") return;
-                window.location.href = `/space/${spaceId}/view/${pageId}`;
+                onNavigate?.(`/space/${encodeURIComponent(spaceId)}/view/${encodeURIComponent(pageId)}`);
             },
         };
-    }, [spaceId, id]);
+    }, [spaceId, id, onNavigate]);
 
     const collaborationExtensions = useMemo(() => {
         if (!provider || !ydoc) return [];
@@ -589,9 +599,22 @@ export function TipTap({
         }
     }, [content]);
 
+    const followInternalLink = (event: React.MouseEvent<HTMLDivElement>) => {
+        if (editable || !onNavigate || event.defaultPrevented || event.button !== 0 ||
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
+        const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+        if (!anchor || anchor.hasAttribute("download")) return;
+        let url: URL;
+        try { url = new URL(anchor.href, window.location.href); } catch { return; }
+        if (url.origin !== window.location.origin || url.protocol !== window.location.protocol ||
+            !/^\/(?:space\/[^/]+\/(?:view|edit)|edit\/[^/]+)\/\d+\/?$/.test(url.pathname)) return;
+        event.preventDefault();
+        onNavigate(url.pathname.replace(/\/$/, "") + url.search + url.hash);
+    };
+
     return (
         <>
-            <div ref={menuContainerRef} className="document-editor-surface">
+            <div ref={menuContainerRef} className="document-editor-surface" onClickCapture={followInternalLink}>
                 {/* {editor && (
                 <Flex justify="end" gap="3" align="center" style={{ marginBottom: "1rem" }}>
                     <Button onClick={() => setIsSidePanelOpen(true)} variant="soft" color="indigo" style={{ cursor: 'pointer' }}>
