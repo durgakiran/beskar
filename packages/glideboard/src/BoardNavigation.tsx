@@ -120,6 +120,8 @@ export function BoardNavigation({ viewportRevision, pointerEditing }: { viewport
   const interactionKind = useSignalValue(editor.interactions.getKindSignal());
   const assetPlacement = useSignalValue(assetPlacementSignal);
   const documentVersion = useSignalValue(editor.getDocumentVersionSignal());
+  // Lazy shape registration can make saved records renderable without a document edit.
+  const runtimeShapeVersion = useSignalValue(editor.getRuntimeShapeVersionSignal());
   const editing = pointerEditing || interactionKind === 'document'
     || Boolean(editingId) || assetPlacement?.status === 'pending';
   // Document previews can change on every pointer move. Skip intermediate
@@ -131,12 +133,12 @@ export function BoardNavigation({ viewportRevision, pointerEditing }: { viewport
     || !editor.getShapesInBox(viewport, { ordered: false }).some(shape => {
       const item = readBoardItem(editor, shape);
       return item !== undefined && intersects(item.bounds, viewport);
-    }), [editor, pageId, contentVersion, editing, viewport, showMinimap]);
+    }), [editor, pageId, contentVersion, runtimeShapeVersion, editing, viewport, showMinimap]);
   // When visible content is confirmed and the minimap is hidden, neither
   // navigation control needs the geometry for the rest of the page.
   const items = useMemo(() => needsBoardItems
     ? editor.getShapes(true).map(shape => readBoardItem(editor, shape)).filter(item => item !== undefined)
-    : [], [editor, pageId, contentVersion, editing, needsBoardItems]);
+    : [], [editor, pageId, contentVersion, runtimeShapeVersion, editing, needsBoardItems]);
 
   if (viewport.w <= 0 || viewport.h <= 0) return null;
   const showBackToContent = items.length > 0 && !items.some(({ bounds }) => intersects(bounds, viewport));
