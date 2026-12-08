@@ -15,6 +15,8 @@ export {
 export type { GlideboardControllerOptions, GlideboardDisposeOptions } from './GlideboardController.js';
 export type {
   GlideboardProps,
+  GlideboardShapeLibrary,
+  GlideboardShapeLibraryEntry,
   GlideboardHandle,
   GlideboardExportSvgOptions,
   GlideboardDocumentChangeContext,
@@ -44,6 +46,7 @@ export type {
   ProjectionTarget,
   YjsProjectionCheckpoint,
 } from './durability/types.js';
+export { readCollaborationShapeVersions } from './collaboration.js';
 export { parseAwarenessUser, parseAwarenessCursor, parseAwarenessPageId, safeAwarenessEntries } from './collaboration/awareness.js';
 export { createSvgPathShape } from '@durgakiran/glideline';
 export {

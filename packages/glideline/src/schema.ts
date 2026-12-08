@@ -186,16 +186,46 @@ export class GlideSchema {
     this._registerUtil(this._shapeUtils, 'ShapeUtil', UtilClass);
   }
 
+  /** @internal Register a batch of new runtime utilities without unlocking the schema. */
+  registerRuntimeShapeUtils(classes: readonly UtilClass[], activate: () => void): void {
+    const previous = this._shapeUtils;
+    const next = new Map(previous);
+    for (const UtilClass of classes) this._addUtil(next, 'ShapeUtil', UtilClass);
+    this._shapeUtils = next;
+    try {
+      activate();
+    } catch (error) {
+      this._shapeUtils = previous;
+      throw error;
+    }
+  }
+
   registerBindingUtil(UtilClass: UtilClass): void {
     this._registerUtil(this._bindingUtils, 'BindingUtil', UtilClass);
   }
 
   private _registerUtil(target: Map<string, UtilClass>, label: string, UtilClass: UtilClass): void {
     if (this._frozen) throw new Error(`GlideSchema is frozen. register${label}() called after createEditor() completed.`);
+    this._addUtil(target, label, UtilClass);
+  }
+
+  private _addUtil(target: Map<string, UtilClass>, label: string, UtilClass: UtilClass): void {
     if (!UtilClass.type) throw new Error(`${label} must have a static 'type' property`);
     if (target.has(UtilClass.type)) throw new Error(`Duplicate ${label} type "${UtilClass.type}"`);
     for (const reference of UtilClass.references ?? []) pointerSegments(reference.path);
     target.set(UtilClass.type, UtilClass);
+  }
+
+  /** Apply the installed shape or binding migration to a clipboard or collaboration record. */
+  migrateRuntimeRecord(record: AnyRecord): AnyRecord {
+    const util = record['kind'] === 'shape' ? this.getUtil(String(record['type']))
+      : record['kind'] === 'binding' ? this.getBindingUtil(String(record['type'])) : undefined;
+    const migrations = util?.migrations;
+    const version = record['schemaVersion'];
+    return migrations && typeof version === 'number' && Number.isInteger(version) && version >= 0
+        && version < migrations.currentVersion
+      ? { ...migrateRecord(record, migrations, version), schemaVersion: migrations.currentVersion }
+      : record;
   }
 
   /** Normalize legacy creation input into an explicit persisted record envelope. */
@@ -292,7 +322,11 @@ export class GlideSchema {
       if (!isPlainObject(record['props'])) throw new DocumentValidationError('props must be a plain JSON object', id);
       if (jsonBytes(record['props']) > this.limits.maxPropsBytes) throw new DocumentValidationError('props exceeds configured size limit', id);
       const util = this._shapeUtils.get(type);
-      if (util && this._isVersionSupported(record, util)) this._validateUtilProps(record, util);
+      if (util && this._isVersionSupported(record, util)) {
+        const current = util.migrations?.currentVersion ?? 0;
+        const compatible = Number(record['schemaVersion']) < current ? this.migrateRuntimeRecord(record) : record;
+        this._validateUtilProps(compatible, util);
+      }
       return;
     }
 
@@ -303,7 +337,11 @@ export class GlideSchema {
       if (!isPlainObject(record['props'])) throw new DocumentValidationError('props must be a plain JSON object', id);
       if (jsonBytes(record['props']) > this.limits.maxPropsBytes) throw new DocumentValidationError('props exceeds configured size limit', id);
       const util = this._bindingUtils.get(type);
-      if (util && this._isVersionSupported(record, util)) this._validateUtilProps(record, util);
+      if (util && this._isVersionSupported(record, util)) {
+        const current = util.migrations?.currentVersion ?? 0;
+        const compatible = Number(record['schemaVersion']) < current ? this.migrateRuntimeRecord(record) : record;
+        this._validateUtilProps(compatible, util);
+      }
       return;
     }
 

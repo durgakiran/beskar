@@ -355,6 +355,8 @@ export class GlideEditor {
   private _smartRouter = new SmartRouterCache();
 
   private _utils = new Map<string, ShapeUtil<any>>();
+  private readonly _runtimeRecoveredShapes = new Set<ShapeId>();
+  private readonly _runtimeShapeVersion = signal(0);
   private _bindingUtils = new Map<string, BindingUtil<any>>();
   private _selection: Signal<Set<ShapeId>>;
   private _tools = new Map<string, StateNode>();
@@ -443,6 +445,7 @@ export class GlideEditor {
     this.interactions.getVersionSignal().subscribe(() => this.textEditing.reconcile());
     this._pageIdsSignal = this._store.getPageIdsSignal();
     const currentPageShapes = computed(() => {
+      this._store.getShapeIdsSignal().value;
       this._store.getVersionSignal().value;
       this.interactions.getOverlayOrderVersionSignal().value;
       const pageId = this.activePageId.value;
@@ -525,6 +528,54 @@ export class GlideEditor {
     return util as ShapeUtil<S>;
   }
 
+  /**
+   * Add trusted shape utilities and migrations before applying records that use them.
+   * Runtime plugins contain shapes only. Startup plugins can also install tools, bindings, and hooks.
+   */
+  registerShapePlugin(plugin: GlidePlugin): void {
+    if (!plugin.id || !plugin.shapes?.length || plugin.bindings?.length || plugin.tools?.length || plugin.onInstall) {
+      throw new Error('Runtime shape plugins must have an ID and only contribute shape utilities.');
+    }
+    const additions = new Map<string, { utilClass: UtilStatic; instance: ShapeUtil<any> }>();
+    const types = new Set<string>();
+    for (const Shape of plugin.shapes) {
+      const utilClass = Shape as unknown as UtilStatic;
+      const type = utilClass.type;
+      if (!type || types.has(type)) throw new Error(`Invalid or duplicate shape type "${type}" in plugin "${plugin.id}".`);
+      types.add(type);
+      const registered = this.schema.getUtil(type);
+      if (registered) {
+        if (registered !== utilClass || !this._utils.has(type)) throw new Error(`Shape type "${type}" is already registered.`);
+        continue;
+      }
+      const ConcreteShape = Shape as new () => ShapeUtil<any>;
+      const instance = new ConcreteShape();
+      instance.editor = this;
+      additions.set(type, { utilClass, instance });
+    }
+    if (!additions.size) return;
+    const recovered = this.store.serialize().records.filter(record =>
+      record.kind === 'shape' && additions.has(String(record.type)));
+    this.schema.registerRuntimeShapeUtils([...additions.values()].map(({ utilClass }) => utilClass), () => {
+      const restored = recovered.filter(record => this.schema.isRenderableShape(record));
+      for (const record of restored) this.schema.validateRecord(this.schema.migrateRuntimeRecord(record));
+      for (const [type, { instance }] of additions) this._utils.set(type, instance);
+      for (const { id } of restored) this._runtimeRecoveredShapes.add(id as ShapeId);
+      try {
+        if (restored.length) this._store.rebuildIndices();
+      } catch (error) {
+        for (const { id } of restored) this._runtimeRecoveredShapes.delete(id as ShapeId);
+        for (const type of additions.keys()) this._utils.delete(type);
+        throw error;
+      }
+    });
+    this._runtimeShapeVersion.value++;
+  }
+
+  getRuntimeShapeVersionSignal(): ReadonlySignal<number> {
+    return this._runtimeShapeVersion;
+  }
+
   /** @internal — called by createEditor during plugin installation. */
   _registerUtil(instance: ShapeUtil<any>): void {
     const type = (instance.constructor as unknown as UtilStatic).type;
@@ -560,7 +611,10 @@ export class GlideEditor {
   // ── Shape queries ──────────────────────────────────────────
 
   getShape<S extends GlideShape>(id: ShapeId): S | undefined {
-    return this.interactions.get(id) as S | undefined;
+    const record = this.interactions.get(id);
+    if (!record || !this.schema.isRenderableShape(record as AnyRecord)) return undefined;
+    return (this._runtimeRecoveredShapes.has(id)
+      ? this.schema.migrateRuntimeRecord(record as AnyRecord) : record) as unknown as S;
   }
 
   getShapeIdsSignal(): ReadonlySignal<readonly ShapeId[]> {
@@ -584,7 +638,9 @@ export class GlideEditor {
   }
 
   getShapeSignal(id: ShapeId): ReadonlySignal<import('./store.js').StoreRecord | null> {
-    return this.interactions.getSignal(id);
+    const shape = this.interactions.getSignal(id);
+    if (!this._runtimeRecoveredShapes.has(id)) return shape;
+    return computed(() => shape.value && this.schema.migrateRuntimeRecord(shape.value as AnyRecord));
   }
 
   getDocumentVersionSignal(): ReadonlySignal<number> {
@@ -978,9 +1034,10 @@ export class GlideEditor {
     const ids = new Set<ShapeId>([
       ...this._store.getShapeIds(),
       ...this.interactions.getShapeIdsSignal().peek(),
+      ...this._runtimeRecoveredShapes,
     ]);
     for (const id of ids) {
-      const shape = toGlideShape(this.interactions.get(id));
+      const shape = this.getShape(id);
       if (shape) result.push(shape);
     }
     return result;
@@ -1169,13 +1226,15 @@ export class GlideEditor {
         }
         // Binding lifecycle writes join this same root transaction. If a hook
         // throws, neither the target update nor any hook-generated write commits.
-        const bindings = this.store.getBindingsToShape(id);
-        for (const binding of bindings) {
-          const util = this._bindingUtils.get(binding.type);
-          util?.onAfterChangeToShape?.(binding);
-        }
+        this._notifyBindingsAfterShapeChange(id);
       },
     });
+  }
+
+  private _notifyBindingsAfterShapeChange(id: ShapeId): void {
+    for (const binding of this.store.getBindingsToShape(id)) {
+      this._bindingUtils.get(binding.type)?.onAfterChangeToShape?.(binding);
+    }
   }
 
   private _reparentArrowRoute(arrow: ArrowShape, parentId: PageId | ShapeId) {
@@ -1658,7 +1717,7 @@ export class GlideEditor {
       const local = this.pageDeltaToParent(shape.parentId, delta);
       patches.set(shape.id as ShapeId, { x: shape.x + local.x, y: shape.y + local.y });
     }
-    this._applyShapePatches(commandId, label, patches);
+    this._applyShapePatches(commandId, label, patches, { syncBindings: true });
   }
 
   private _getResizePatch(shape: GlideShape, width: number, height: number, constrainAspect: boolean): Partial<GlideShape> {
@@ -1695,6 +1754,7 @@ export class GlideEditor {
 
   private _applyShapePatches(
     commandId: string, label: string, patches: ReadonlyMap<ShapeId, Partial<GlideShape>>,
+    { syncBindings = false } = {},
   ): void {
     if (patches.size === 0) return;
     this.executeCommand({
@@ -1706,6 +1766,10 @@ export class GlideEditor {
             ...patch,
             ...(patch.props ? { props: { ...(record['props'] as AnyRecord), ...(patch.props as AnyRecord) } } : {}),
           }));
+        }
+        if (syncBindings) {
+          // Resolve terminals after every target has its final position.
+          for (const id of patches.keys()) this._notifyBindingsAfterShapeChange(id);
         }
       },
     });
@@ -1985,7 +2049,7 @@ export class GlideEditor {
   ): Promise<ShapeId[]> {
     validatePortableBoardFragmentStructure(fragment);
     const targetPageId = options.targetPageId ?? this.getActivePageId();
-    const records = fragment.records.map(record => cloneRecord(record));
+    const records = fragment.records.map(record => this.schema.migrateRuntimeRecord(cloneRecord(record)));
     this._preflightPortableBoardFragment(fragment, records);
     const rasterAssets = new Map<string, GlideAsset>();
     for (const record of records) {
@@ -2060,11 +2124,20 @@ export class GlideEditor {
     for (const record of records) {
       const prepared = this.schema.prepareRecord(record);
       this.schema.validateRecord(prepared);
+      if (prepared['kind'] === 'shape' || prepared['kind'] === 'binding') {
+        const type = String(prepared['type']);
+        const registered = prepared['kind'] === 'shape' ? this.schema.hasUtil(type) : this.schema.hasBindingUtil(type);
+        if (!registered) throw new Error(`Missing plugin for ${prepared['kind']} type "${type}".`);
+        if (!this.schema.hasRuntimeCapability(prepared)) {
+          throw new Error(`The plugin for ${prepared['kind']} type "${type}" does not support version ${prepared['schemaVersion']}.`);
+        }
+      }
       const id = String(prepared['id']);
       if (byId.has(id)) throw new Error(`Duplicate portable record id "${id}"`);
       byId.set(id, prepared);
     }
-    for (const rootId of fragment.rootIds) {
+    const rootIds = new Set(fragment.rootIds);
+    for (const rootId of rootIds) {
       if (byId.get(rootId)?.['kind'] !== 'shape') throw new Error(`Portable root "${rootId}" is not a shape`);
     }
     for (const assetId of fragment.assetRefs) {
@@ -2076,7 +2149,7 @@ export class GlideEditor {
       const id = String(record['id']);
       if (record['kind'] === 'shape') {
         const parentId = record['parentId'];
-        if (typeof parentId === 'string' && !byId.has(parentId)
+        if (!rootIds.has(id) && typeof parentId === 'string' && !byId.has(parentId)
           && this.store.get(parentId)?.['kind'] !== 'page') {
           throw new Error(`Portable shape "${id}" has an invalid parent`);
         }

@@ -15,6 +15,8 @@ interface MountedGlideboardSessionProps extends GlideboardProps {
   forwardedRef: React.ForwardedRef<GlideboardHandle>;
 }
 
+const emptyShapeLibraryCatalog = Object.freeze([]);
+
 const logStrokeDiagnostics: GlideboardStrokeDiagnosticsHandler = batch => {
   console.info('[Glideboard stroke diagnostics]', batch);
 };
@@ -27,6 +29,7 @@ function MountedGlideboardSession({
   preferenceStorage,
   readOnly = false,
   assetLibraryProvider,
+  shapeLibraryCatalog = emptyShapeLibraryCatalog,
   toolbarLayout = 'split',
   onDocumentChange,
   onStrokeDiagnostics,
@@ -40,6 +43,7 @@ function MountedGlideboardSession({
     get checkpoints() {
       return controller.getCollaborationCheckpoints();
     },
+    getShapeLibraries: () => shapeLibraryCatalog,
     serialize: () => controller.editor.serialize(),
     replaceDocument: (document) => controller.replaceDocument(document),
     getPages: () => controller.editor.getPageIds().map(id => controller.editor.getPage(id)!),
@@ -70,7 +74,7 @@ function MountedGlideboardSession({
     getPendingAssetCount: () => controller.getPendingAssetCount(),
     captureProjectionTarget: () => controller.captureProjectionTarget(),
     flush: () => controller.flush(),
-  }), [controller]);
+  }), [controller, shapeLibraryCatalog]);
 
   React.useEffect(() => {
     // Callback identity is live configuration, not session identity.
@@ -90,6 +94,7 @@ function MountedGlideboardSession({
   const collaborationBootstrapRevision = collaboration?.bootstrapRevision;
   const checkpointIntervalMs = collaboration?.checkpointIntervalMs;
   const checkpointOnDemand = collaboration?.checkpointOnDemand;
+  const allowUnavailableShape = collaboration?.allowUnavailableShape;
 
   React.useEffect(() => {
     if (!collaborationDoc) return;
@@ -114,8 +119,10 @@ function MountedGlideboardSession({
       bootstrapRevision: collaborationBootstrapRevision,
       checkpointIntervalMs,
       checkpointOnDemand,
+      allowUnavailableShape,
     });
   }, [
+    allowUnavailableShape,
     checkpointIntervalMs,
     checkpointOnDemand,
     collaborationBoardIdentity,
@@ -143,6 +150,7 @@ function MountedGlideboardSession({
     <GlideboardProvider controller={controller}>
       <WhiteboardApp
         assetLibraryProvider={assetLibraryProvider}
+        shapeLibraryCatalog={shapeLibraryCatalog}
         toolbarLayout={toolbarLayout}
         onStrokeDiagnostics={onStrokeDiagnostics ?? (logStrokes ? logStrokeDiagnostics : undefined)}
       />

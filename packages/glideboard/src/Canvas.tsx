@@ -116,6 +116,7 @@ function useViewportShapeEntries(
     let previousPreviewIds: readonly string[] = [];
     const disposers = [
       editor.store.listen(schedule),
+      editor.getRuntimeShapeVersionSignal().subscribe(schedule),
       editor.camera.signal.subscribe(schedule),
       editor.getSelectionSignal().subscribe(schedule),
       editor.editingShapeId.subscribe(schedule),
@@ -184,7 +185,7 @@ const ShapeLayer = memo(({
 }) => {
   const controller = useGlideboardController();
   const editor = controller.editor;
-  const sig = editor.getShapeSignal(id);
+  const sig = useMemo(() => editor.getShapeSignal(id), [editor, id]);
   const shape = useSignalValue(sig as any) as GlideShape | null;
   const isFreehand = shape?.type === 'freehand';
   const erasePreviewSignal = useMemo(() => isFreehand
@@ -211,6 +212,7 @@ const ShapeLayer = memo(({
   const svgRef = useRef<SVGSVGElement>(null);
 
   const routeVersion = shape?.type === 'arrow' ? documentVersion : undefined;
+  const routePluginVersion = useSignalValue(shape?.type === 'arrow' ? editor.getRuntimeShapeVersionSignal() : undefined);
   // Inject toSvg() geometry output into the per-shape <svg>
   useLayoutEffect(() => {
     if (!svgRef.current || !shape) return;
@@ -242,7 +244,7 @@ const ShapeLayer = memo(({
       }
       finishStrokeSvgRender?.();
     }
-  }, [editor, shape, routeVersion, connectorEdit, currentErasePreview, beginStrokeSvgRender]);
+  }, [editor, shape, routeVersion, routePluginVersion, connectorEdit, currentErasePreview, beginStrokeSvgRender]);
 
   const util = shape ? editor.getShapeUtil(shape.type) : null;
   const labelProps: LabelProps | null = (shape && util) ? ((util as any).getLabelProps?.(shape) ?? null) : null;
@@ -1001,7 +1003,16 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
 
   const getShapeAtEvent = useCallback((event: React.PointerEvent) => {
     const { page } = getPagePoint(event);
-    return editor.getTopShapeAtPoint(page) ?? null;
+    const hit = editor.getTopShapeAtPoint(page);
+    if (hit || event.shiftKey || editor.currentToolId.peek() !== 'select') return hit ?? null;
+    const selected = editor.getSelectedShapeIds();
+    const group = selected.length === 1 ? editor.getShape(selected[0]!) : undefined;
+    if (group?.type !== 'group' || editor.isShapeEffectivelyLocked(group.id)) return null;
+    // A selected group's outline is a drag surface, including space between its children.
+    const localPoint = editor.pageToLocal(group.id, page);
+    return editor.transforms.getLocalGeometry(group.id).hitTestPoint(localPoint)
+      && editor.getClippingFrameAncestors(group.id).every(frame => editor.transforms.hitTestPagePoint(frame.id, page))
+      ? group : null;
   }, [editor, getPagePoint]);
 
   const getHandleAtEvent = useCallback((event: React.PointerEvent) => {

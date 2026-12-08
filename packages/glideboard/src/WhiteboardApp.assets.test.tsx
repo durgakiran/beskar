@@ -72,6 +72,37 @@ describe('WhiteboardApp assets coordination', () => {
     expect(screen.getByText('Layers')).toBeTruthy();
   });
 
+  it('keeps shape libraries separate from persisted board panels', async () => {
+    render(
+      <GlideboardProvider controller={controller}>
+        <WhiteboardApp assetLibraryProvider={provider()}
+          shapeLibraryCatalog={[{ id: 'test-library', name: 'Test library', entries: [] }]} />
+      </GlideboardProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
+    expect(await screen.findByRole('complementary', { name: 'Assets' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Shape libraries' }));
+    expect(screen.getByRole('region', { name: 'Shape libraries' })).toBeTruthy();
+    expect(screen.queryByRole('complementary', { name: 'Assets' })).toBeNull();
+    expect(controller.openPanelSignal.peek()).toBeNull();
+
+    act(() => { controller.openPanelSignal.value = 'layers'; });
+    expect(screen.queryByText('Layers')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Layers' }));
+    expect(screen.queryByRole('region', { name: 'Shape libraries' })).toBeNull();
+    expect(screen.getByText('Layers')).toBeTruthy();
+    expect(controller.openPanelSignal.peek()).toBe('layers');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Shape libraries' }));
+    expect(screen.queryByText('Layers')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Assets' }));
+    expect(screen.queryByRole('region', { name: 'Shape libraries' })).toBeNull();
+    expect(await screen.findByRole('complementary', { name: 'Assets' })).toBeTruthy();
+    expect(controller.openPanelSignal.peek()).toBe('assets');
+  });
+
   it('places a dragged catalog item through the generic asset tool', async () => {
     const assetProvider = provider();
     vi.spyOn(controller.editor, 'screenToPage').mockReturnValue({ x: 300, y: 200 });

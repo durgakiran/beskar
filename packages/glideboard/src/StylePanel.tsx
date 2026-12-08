@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ReadonlySignal } from '@preact/signals';
 import {
   FiAlignCenter,
   FiAlignLeft,
@@ -978,6 +979,21 @@ function canResizeFromInspector(editor: ReturnType<typeof useGlideboardControlle
   return shape.type !== 'group' && !editor.getShapeUtil(shape).hideResizeHandles(shape);
 }
 
+// Custom shapes with multiple editable labels can supply a target for the same inspector.
+type LabelStyleTarget = {
+  id: ShapeId;
+  read(shape: GlideShape): Record<string, unknown>;
+  patch(shape: GlideShape, props: Record<string, unknown>): Record<string, unknown>;
+};
+
+type LabelStyleUtil = ShapeUtil & {
+  labelStyleTarget?: ReadonlySignal<LabelStyleTarget | null>;
+  shapeLabelTypography?: {
+    readAll(shape: GlideShape): readonly Record<string, unknown>[];
+    patch(shape: GlideShape, props: Record<string, unknown>): Record<string, unknown>;
+  };
+};
+
 export function StylePanel() {
   const controller = useGlideboardController();
   const { editor } = controller;
@@ -1010,11 +1026,16 @@ export function StylePanel() {
   const creationUtil = creationType ? editor.getShapeUtil(creationType) : null;
   const creationDefaults = creationUtil?.getDefaultProps() ?? {};
   const standaloneText = creationType === 'text' || shapes.length > 0 && shapes.every(shape => shape.type === 'text');
+  const selected = shapes.length === 1 ? shapes[0]! : null;
+  const customLabelSignal = selected
+    ? (editor.getShapeUtil(selected) as LabelStyleUtil).labelStyleTarget
+    : undefined;
+  const customTargetValue = useSignalValue(customLabelSignal);
+  const customTarget = customTargetValue && customTargetValue.id === selected?.id ? customTargetValue : null;
   const labelTarget = !standaloneText && Boolean(editingShape || (
-    shapes.length === 1 && shapes[0]!.id === textStyleTargetId
+    customLabelSignal ? customTarget : selected?.id === textStyleTargetId
   ));
   const textOnly = standaloneText || labelTarget;
-  const selected = shapes.length === 1 ? shapes[0]! : null;
   const selectedAsset = selected?.type === 'raster-image' || selected?.type === 'sanitized-svg'
     ? selected
     : null;
@@ -1027,10 +1048,13 @@ export function StylePanel() {
   const canMatchSizes = canArrange && transformRoots.every(shape => canResizeFromInspector(editor, shape));
 
   // Defaults also describe capabilities for records saved before a style was added.
-  const shapeUtils = shapes.map(shape => editor.getShapeUtil(shape));
+  const shapeUtils = shapes.map(shape => editor.getShapeUtil(shape) as LabelStyleUtil);
+  const showTypography = textOnly || creationType === 'sticky-note'
+    || shapeUtils.some(util => util.shapeLabelTypography);
   const shapeStyles = shapes.map((shape, index) => ({
     ...shapeUtils[index]!.getDefaultProps(),
     ...shape.props,
+    ...(customTarget?.id === shape.id ? customTarget.read(shape) : undefined),
     ...(editingShape?.id === shape.id ? editingSession?.pendingProps : undefined),
   }));
   const supportsOptionalStyle = (util: ShapeUtil | null, key: string) =>
@@ -1038,8 +1062,14 @@ export function StylePanel() {
   const supports = (key: string) => isDefault
     ? key in creationDefaults || supportsOptionalStyle(creationUtil, key)
     : shapeStyles.every((styles, index) => key in styles || supportsOptionalStyle(shapeUtils[index]!, key));
-  const getCommonValue = (key: string) => isDefault ? activeStyles?.[key] ?? creationDefaults[key]
-    : commonValue(shapeStyles.map(styles => styles[key]));
+  const getCommonValue = (key: string) => {
+    if (isDefault) return activeStyles?.[key] ?? creationDefaults[key];
+    const wholeShapeTypography = !textOnly && (key === 'font' || key === 'fontSize' || key === 'textAlign');
+    return commonValue(shapeStyles.flatMap((styles, index) => {
+      const typography = wholeShapeTypography ? shapeUtils[index]!.shapeLabelTypography : undefined;
+      return typography ? typography.readAll(shapes[index]!).map(style => style[key]) : [styles[key]];
+    }));
+  };
 
   const updateProps = (props: Record<string, unknown>, label = 'Style change') => {
     if (isDefault) {
@@ -1047,8 +1077,16 @@ export function StylePanel() {
       return;
     }
     editor.batch(label, () => {
-      for (const shape of shapes) editor.updateShape(shape.id as ShapeId, { props });
+      for (const shape of shapes) {
+        const current = editor.getShape(shape.id as ShapeId);
+        if (!current) continue;
+        const util = editor.getShapeUtil(current) as LabelStyleUtil;
+        const patch = customTarget?.id === current.id ? customTarget.patch(current, props)
+          : util.shapeLabelTypography?.patch(current, props) ?? props;
+        editor.updateShape(current.id as ShapeId, { props: patch });
+      }
     });
+    if (customTarget) return;
     const selectionStyles = Object.entries(props).filter(([key]) =>
       !isCreationStyleKey(key) && !((highlighting || pencilStroke) && key === 'color'));
     if (selectionStyles.length > 0) {
@@ -1259,9 +1297,9 @@ export function StylePanel() {
         showSketch={showSketch}
         showStrokeWidth={!textOnly && supports('strokeWidth')}
         showPressure={supportsPressure}
-        showFont={(textOnly || creationType === 'sticky-note') && supports('font')}
-        showFontSize={(textOnly || creationType === 'sticky-note') && supports('fontSize')}
-        showTextAlign={(textOnly || creationType === 'sticky-note') && supports('textAlign')}
+        showFont={showTypography && supports('font')}
+        showFontSize={showTypography && supports('fontSize')}
+        showTextAlign={showTypography && supports('textAlign')}
         onColor={value => {
           if (textOnly) updateTextColor(value);
           else updateBodyColor(value);

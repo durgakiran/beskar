@@ -20,7 +20,9 @@ import {
 } from './AssetImportPanel.js';
 import { AssetsPanel, hasAssetDragType, readAssetDragData } from './AssetsPanel.js';
 import type { AssetLibraryProvider } from './asset-library.js';
-import type { GlideboardStrokeDiagnosticsHandler, GlideboardToolbarLayout } from './types.js';
+import type { GlideboardShapeLibrary, GlideboardStrokeDiagnosticsHandler, GlideboardToolbarLayout } from './types.js';
+import { ShapeLibraryPicker, ShapeLibraryTrigger } from './ShapeLibraryPicker.js';
+import { useShapeLibraryPlacement } from './ShapeLibraryPlacement.js';
 import { AssetPlacementStatus } from './AssetPlacementStatus.js';
 import { getShortcutEventPath, shouldIgnoreGlideboardShortcuts } from './shortcut-guards.js';
 import { PageTabs } from './PageTabs.js';
@@ -48,10 +50,12 @@ const ERASER_SHORTCUTS = new Map([
 
 export function WhiteboardApp({
   assetLibraryProvider,
+  shapeLibraryCatalog,
   toolbarLayout = 'split',
   onStrokeDiagnostics,
 }: {
   assetLibraryProvider?: AssetLibraryProvider;
+  shapeLibraryCatalog?: readonly GlideboardShapeLibrary[];
   toolbarLayout?: GlideboardToolbarLayout;
   onStrokeDiagnostics?: GlideboardStrokeDiagnosticsHandler;
 }) {
@@ -71,9 +75,18 @@ export function WhiteboardApp({
   const assetPlacement = useSignalValue(controller.assetPlacementSignal) ?? null;
   const [contextMenuPosition, setContextMenuPosition] = React.useState<{ x: number; y: number } | null>(null);
   const openPanel = useSignalValue(controller.openPanelSignal);
-  const layersOpen = openPanel === 'layers' && !readOnly;
-  const assetsOpen = openPanel === 'assets' && Boolean(assetLibraryProvider);
   const [isFileDragActive, setIsFileDragActive] = React.useState(false);
+  const [shapeLibraryOpen, setShapeLibraryOpen] = React.useState(false);
+  const shapeLibraryTrigger = React.useRef<HTMLButtonElement | null>(null);
+  const shapeLibraryAvailable = !readOnly && Boolean(shapeLibraryCatalog?.length);
+  const shapeLibrariesOpen = shapeLibraryAvailable && shapeLibraryOpen;
+  const layersOpen = !shapeLibrariesOpen && openPanel === 'layers' && !readOnly;
+  const assetsOpen = !shapeLibrariesOpen && openPanel === 'assets' && Boolean(assetLibraryProvider);
+  const libraryPlacement = useShapeLibraryPlacement(controller, shapeLibraryAvailable);
+  const closeShapeLibrary = () => {
+    setShapeLibraryOpen(false);
+    shapeLibraryTrigger.current?.focus({ preventScroll: true });
+  };
   const [importNotices, setImportNotices] = React.useState<readonly AssetImportNotice[]>([]);
   const [latestImportCorrelationToken, setLatestImportCorrelationToken] = React.useState<string | null>(null);
   const nextNoticeIdRef = React.useRef(0);
@@ -427,7 +440,7 @@ export function WhiteboardApp({
       try {
         const fragment = JSON.parse(privateFragment || text.slice(PORTABLE_CLIPBOARD_PREFIX.length));
         void controller.pastePortableFragment(fragment).catch(error => {
-          console.warn('[Glideboard] Unable to paste portable clipboard data', error);
+          addImportNotice('Could not paste shapes', error);
         });
       } catch (error) {
         console.warn('[Glideboard] Invalid portable clipboard data', error);
@@ -490,7 +503,12 @@ export function WhiteboardApp({
       } as React.CSSProperties}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onPointerDownCapture={() => { eraserSequenceUntil.current = 0; }}
+      onKeyDownCapture={libraryPlacement.keyDown}
+      onPointerMoveCapture={libraryPlacement.followPointer}
+      onPointerDownCapture={event => {
+        eraserSequenceUntil.current = 0;
+        libraryPlacement.pointerDown(event);
+      }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) eraserSequenceUntil.current = 0;
       }}
@@ -504,6 +522,10 @@ export function WhiteboardApp({
         setIsFileDragActive(true);
       }}
       onDragOver={event => {
+        if (libraryPlacement.isShapeDrag(event)) {
+          libraryPlacement.dragOver(event);
+          return;
+        }
         if (!event.dataTransfer.types.includes('Files') && !hasAssetDragType(event.dataTransfer)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = readOnly ? 'none' : 'copy';
@@ -514,6 +536,10 @@ export function WhiteboardApp({
         if (dragDepthRef.current === 0) setIsFileDragActive(false);
       }}
       onDrop={event => {
+        if (libraryPlacement.isShapeDrag(event)) {
+          if (libraryPlacement.drop(event, shapeLibraryTrigger.current)) setShapeLibraryOpen(false);
+          return;
+        }
         const fileDrag = event.dataTransfer.types.includes('Files');
         const payload = fileDrag ? null : readAssetDragData(event.dataTransfer);
         const libraryDrag = payload !== null;
@@ -719,9 +745,11 @@ export function WhiteboardApp({
         assetsOpen={assetsOpen}
         assetsAvailable={Boolean(assetLibraryProvider)}
         onToggleLayers={() => {
+          setShapeLibraryOpen(false);
           controller.openPanelSignal.value = layersOpen ? null : 'layers';
         }}
         onToggleAssets={() => {
+          setShapeLibraryOpen(false);
           controller.openPanelSignal.value = assetsOpen ? null : 'assets';
         }}
         onRequestAssetImport={requestAssetImport}
@@ -737,9 +765,30 @@ export function WhiteboardApp({
           onPlaced={item => recordCatalogRecent(item.id, item.name)}
         />
       ) : null}
+      {shapeLibraryAvailable && (
+        <ShapeLibraryTrigger id={controller.domId('shape-library-picker')} open={shapeLibrariesOpen}
+          onToggle={trigger => {
+            shapeLibraryTrigger.current = trigger;
+            libraryPlacement.cancel();
+            if (shapeLibrariesOpen) closeShapeLibrary();
+            else {
+              controller.openPanelSignal.value = null;
+              setShapeLibraryOpen(true);
+            }
+          }} />
+      )}
+      {shapeLibrariesOpen && shapeLibraryCatalog ? (
+        <ShapeLibraryPicker id={controller.domId('shape-library-picker')} catalog={shapeLibraryCatalog}
+          onClose={closeShapeLibrary} onDragStart={libraryPlacement.beginDrag} onDragEnd={libraryPlacement.endDrag}
+          onChoose={entry => {
+            setShapeLibraryOpen(false);
+            libraryPlacement.arm(entry, shapeLibraryTrigger.current);
+          }} />
+      ) : null}
+      {libraryPlacement.overlay}
       <ZoomWidget />
       {PAGE_TABS_ENABLED ? <PageTabs /> : null}
-      {!readOnly && !layersOpen && !assetsOpen ? (
+      {!readOnly && !layersOpen && !assetsOpen && !shapeLibrariesOpen ? (
         <div data-glideboard-role="style-panel-host" style={{ display: 'contents' }}>
           <PositionSizeBar />
           <StylePanel />
