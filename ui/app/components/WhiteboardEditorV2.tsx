@@ -14,7 +14,7 @@ import { Button, Flex, Spinner, Text } from '@radix-ui/themes';
 import { useNavigate } from 'react-router-dom';
 import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
-import { Glideboard, createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig } from '@durgakiran/glideboard';
+import { Glideboard, createPublishPreview, safeAwarenessEntries, type GlideboardHandle, type GlideboardCollaborationConfig, type GlideboardPreferenceStorage } from '@durgakiran/glideboard';
 import { getSignalingUrl } from 'app/core/signaling';
 import { getApiV1Base } from 'app/core/http/apiBase';
 import { useWhiteboardSwipeGuard } from 'app/core/whiteboard/useWhiteboardSwipeGuard';
@@ -25,6 +25,7 @@ import { IndexedDbYjsRecoveryAdapter } from 'app/core/whiteboard/durability/Inde
 import type { DurabilityStatus, RecoveryWrite } from 'app/core/whiteboard/durability/types';
 import { WhiteboardAssetHttpAdapterV2 } from 'app/core/whiteboard/v2/WhiteboardAssetHttpAdapterV2';
 import { boardUrl, jsonRequest, post, sequence, WhiteboardApiError, type PublishedBoard } from 'app/core/whiteboard/v2/api';
+import { whiteboardPreferenceStorage } from 'app/core/whiteboard/v2/preferenceStorage';
 
 type Rename = { title: string; key: string };
 interface Session {
@@ -33,6 +34,8 @@ interface Session {
     provider: WebrtcProvider;
     durability: IncrementalCheckpointSession;
     user: { id: string; name: string; color: string };
+    preferencesKey: string;
+    preferenceStorage: GlideboardPreferenceStorage;
     collaboration: GlideboardCollaborationConfig;
     assetStorage: WhiteboardAssetHttpAdapterV2;
     assetResolutionContext: { documentId: string };
@@ -252,6 +255,8 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
             const boardIdentity = `v2:${space}:${page}`;
             const assetStorage = new WhiteboardAssetHttpAdapterV2({ spaceId: space, pageId: page, signal: abort.signal });
             owned = { doc, signal: abort.signal, provider, durability: incremental, user: collaborationUser, sync, saveTitle,
+                preferencesKey: JSON.stringify([`${space}:${page}`, user.id]),
+                preferenceStorage: whiteboardPreferenceStorage(space, page, user.id),
                 assetStorage, assetResolutionContext: { documentId: boardIdentity },
                 collaboration: { doc, provider: boardProvider, user: collaborationUser, boardIdentity, bootstrapRevision: loaded.manifest.headSequence, checkpointOnDemand: true } };
             unsubscribe = incremental.subscribeStatus(() => {
@@ -448,8 +453,8 @@ export default function WhiteboardEditorV2({ slug }: { slug: string[] }) {
         {error || syncError || status?.error ? <Text role="alert" color="red" size="2" mx="4">{error || syncError || status?.error?.message}</Text> : null}
         {notice ? <Text role="status" color="green" size="2" mx="4">{notice}</Text> : null}
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-            <Glideboard ref={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} collaboration={session.collaboration}
-                assetStorage={session.assetStorage} assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
+            <Glideboard ref={boardRef} key={session.doc.guid} sessionKey={session.doc.guid} preferencesKey={session.preferencesKey} collaboration={session.collaboration}
+                preferenceStorage={session.preferenceStorage} assetStorage={session.assetStorage} assetResolutionContext={session.assetResolutionContext} readOnly={accessDenied} />
         </div>
     </div>;
 }

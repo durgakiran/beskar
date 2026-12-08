@@ -447,11 +447,11 @@ export function Toolbar({
   const [eraserPicker, setEraserPicker] = React.useState<{ left: number; top: number } | null>(null);
   const [isShapePickerOpen, setIsShapePickerOpen] = React.useState(false);
   const [isArrowPickerOpen, setIsArrowPickerOpen] = React.useState(false);
-  const [currentShapeToolId, setCurrentShapeToolId] = React.useState('box');
+  const currentShapeToolId = useSignalValue(controller.shapeToolSignal);
 
   React.useEffect(() => {
     if (SHAPE_TOOL_IDS.has(activeTool)) {
-      setCurrentShapeToolId(activeTool);
+      controller.shapeToolSignal.value = activeTool;
     } else if (isShapePickerOpen) {
       setIsShapePickerOpen(false);
     }
@@ -459,7 +459,7 @@ export function Toolbar({
       setIsArrowPickerOpen(false);
     }
     if (!eraserActive || readOnly) setEraserPicker(null);
-  }, [activeTool, eraserActive, isArrowPickerOpen, isShapePickerOpen, readOnly]);
+  }, [activeTool, controller, eraserActive, isArrowPickerOpen, isShapePickerOpen, readOnly]);
 
   React.useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -546,7 +546,7 @@ export function Toolbar({
             if (!SHAPE_TOOL_IDS.has(activeTool)) controller.setCurrentTool(currentShapeTool.id);
           }}
           onSelectShape={(toolId) => {
-            setCurrentShapeToolId(toolId);
+            controller.shapeToolSignal.value = toolId;
             selectTool(toolId);
           }}
         />

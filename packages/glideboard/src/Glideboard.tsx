@@ -23,6 +23,8 @@ function MountedGlideboardSession({
   controller,
   forwardedRef,
   collaboration,
+  preferencesKey,
+  preferenceStorage,
   readOnly = false,
   assetLibraryProvider,
   toolbarLayout = 'split',
@@ -125,6 +127,10 @@ function MountedGlideboardSession({
     collaborationUserName,
     controller,
   ]);
+
+  React.useEffect(() => {
+    if (preferencesKey) return controller.bindPreferences(preferencesKey, preferenceStorage);
+  }, [controller, preferencesKey, preferenceStorage]);
 
   React.useEffect(() => controller.startDocumentChangeTracking(), [controller]);
 

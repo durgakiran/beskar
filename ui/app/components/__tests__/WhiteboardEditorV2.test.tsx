@@ -463,6 +463,7 @@ describe('WhiteboardEditorV2 capture preparation', () => {
     it('binds asset storage to the board session and preserves it while editing', async () => {
         await renderEditor();
         const props = mocks.glideboardProps.mock.lastCall![0];
+        expect(props.preferencesKey).toBe(JSON.stringify(['space-1:page-1', 'user-1']));
         expect(props.assetStorage.commitOrder).toBe('before-document');
         expect(props.assetResolutionContext).toEqual({ documentId: 'v2:space-1:page-1' });
         expect(mocks.assetConstruct).toHaveBeenCalledExactlyOnceWith({ spaceId: 'space-1', pageId: 'page-1', signal: expect.any(AbortSignal) });
@@ -479,6 +480,7 @@ describe('WhiteboardEditorV2 capture preparation', () => {
         const previousSignal = mocks.assetConstruct.mock.calls[0][0].signal as AbortSignal;
         editor.rerender(<WhiteboardEditorV2 slug={['space-2', 'page-2']} />);
         await waitFor(() => expect(screen.getByTestId('glideboard').getAttribute('data-asset-context')).toBe('v2:space-2:page-2'));
+        expect(mocks.glideboardProps.mock.lastCall![0].preferencesKey).toBe(JSON.stringify(['space-2:page-2', 'user-1']));
 
         expect(previousSignal.aborted).toBe(true);
         expect(mocks.assetDispose).toHaveBeenCalledTimes(1);
