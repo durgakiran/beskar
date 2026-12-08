@@ -4,7 +4,7 @@ import SettingsPageHeader from "@components/settings/SettingsPageHeader";
 import RoleChip from "@components/settings/RoleChip";
 import RoleSelectMenu from "@components/settings/RoleSelectMenu";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useGet, usePost } from "@http/hooks";
+import { Response, useWorkspaceGet, usePost } from "@http/hooks";
 import { Button, Spinner, TextField } from "@radix-ui/themes";
 import { mapQuotaErrorMessage } from "../../../../../core/queries/quota";
 import { spaceSettingsPaths } from "../../../../../core/queries/space/settings";
@@ -61,13 +61,9 @@ export default function Page() {
     const [{ isLoading: searching, data: searchData, errors: searchErrors }, searchCandidates] = usePost<Response<MemberCandidateSearchResponse>, { query: string; emails: string[]; limit: number }>(
         spaceSettingsPaths.searchCandidates(spaceId),
     );
-    const [{ data: spaceDetails }, fetchSpaceDetails] = useGet<Response<SpaceState>>(`space/${spaceId}/details`);
+    const [{ data: spaceDetails }] = useWorkspaceGet<Response<SpaceState>>(`space/${spaceId}/details`);
     const validUnknownEmails = useMemo(() => (searchData?.data?.unknownEmails ?? []).filter((candidate) => EMAIL_REGEX.test(candidate.email)), [searchData]);
     const archived = Boolean(spaceDetails?.data?.archivedAt);
-
-    useEffect(() => {
-        fetchSpaceDetails();
-    }, [fetchSpaceDetails]);
 
     useEffect(() => {
         if (archived) {

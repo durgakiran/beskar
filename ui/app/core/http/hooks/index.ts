@@ -7,3 +7,5 @@ export interface Response<T> {
     data: T;
     status: string;
 }
+
+export { useWorkspaceGet } from "./useWorkspaceGet";

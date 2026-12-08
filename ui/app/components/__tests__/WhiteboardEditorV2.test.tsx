@@ -198,7 +198,7 @@ describe('WhiteboardEditorV2 capture preparation', () => {
         expect(mocks.syncDraft).not.toHaveBeenCalled();
     });
 
-    it('renders peer joins and departures without rerendering the board for cursor motion', async () => {
+    it('shows collaborator avatars, deduplicates tabs, and skips cursor-only rerenders', async () => {
         await renderEditor();
         const { awareness } = mocks.providerConstruct.mock.lastCall![0] as { awareness: Awareness };
         const remote = new Y.Doc();
@@ -206,11 +206,21 @@ describe('WhiteboardEditorV2 capture preparation', () => {
         const receiveRemotePresence = () =>
             applyAwarenessUpdate(awareness, encodeAwarenessUpdate(remoteAwareness, [remote.clientID]), 'remote');
         try {
+            expect(screen.getByLabelText('Asha profile')).toBeTruthy();
+            expect(screen.getByText('1 editing')).toBeTruthy();
+            act(() => {
+                remoteAwareness.setLocalStateField('user', { id: 'user-1', name: 'Asha', color: '#aabbcc' });
+                receiveRemotePresence();
+            });
+            expect(screen.getAllByLabelText('Asha profile')).toHaveLength(1);
+            expect(screen.getByText('1 editing')).toBeTruthy();
+
             act(() => {
                 remoteAwareness.setLocalStateField('user', { id: 'user-2', name: 'Alex', color: '#aabbcc' });
                 receiveRemotePresence();
             });
             expect(screen.getByText('2 editing').title).toBe('Asha, Alex');
+            expect(screen.getByLabelText('Alex profile')).toBeTruthy();
             mocks.glideboardProps.mockClear();
 
             for (let x = 1; x <= 3; x++) {
@@ -227,6 +237,7 @@ describe('WhiteboardEditorV2 capture preparation', () => {
                 receiveRemotePresence();
             });
             expect(screen.getByText('1 editing').title).toBe('Asha');
+            expect(screen.queryByLabelText('Alex profile')).toBeNull();
         } finally {
             remoteAwareness.destroy();
             remote.destroy();

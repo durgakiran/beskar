@@ -5,7 +5,7 @@ import SettingsBreadcrumb from "@components/settings/SettingsBreadcrumb";
 import SettingsPageHeader from "@components/settings/SettingsPageHeader";
 import RoleChip from "@components/settings/RoleChip";
 import ToastComponent from "@components/ui/ToastComponent";
-import { Response, useDelete, useGet } from "@http/hooks";
+import { Response, useDelete, useWorkspaceGet } from "@http/hooks";
 import { Button, Spinner } from "@radix-ui/themes";
 import { spaceSettingsPaths } from "../../../../core/queries/space/settings";
 import type { PendingInvite } from "../types";
@@ -17,24 +17,18 @@ type SpaceState = {
 
 export default function Page() {
     const { spaceId } = useParams() as any;
-    const [{ isLoading, data, errors }, fetchInvites] = useGet<Response<PendingInvite[]>>(spaceSettingsPaths.invites(spaceId));
-    const [{ data: spaceDetails }, fetchSpaceDetails] = useGet<Response<SpaceState>>(`space/${spaceId}/details`);
+    const [{ isLoading, data, errors }] = useWorkspaceGet<Response<PendingInvite[]>>(spaceSettingsPaths.invites(spaceId));
+    const [{ data: spaceDetails }] = useWorkspaceGet<Response<SpaceState>>(`space/${spaceId}/details`);
     const [{ data: removedData, errors: removeErrors, isLoading: removing }, removeInvite] = useDelete<Response<string>, PendingInvite>(
         spaceSettingsPaths.removeInvite()
     );
     const [toast, setToast] = useState<{ type: "success" | "warning"; message: string } | null>(null);
 
     useEffect(() => {
-        fetchInvites();
-        fetchSpaceDetails();
-    }, [fetchInvites, fetchSpaceDetails]);
-
-    useEffect(() => {
         if (removedData) {
             setToast({ type: "success", message: "Invite cancelled" });
-            fetchInvites();
         }
-    }, [removedData, fetchInvites]);
+    }, [removedData]);
 
     useEffect(() => {
         if (removeErrors) {

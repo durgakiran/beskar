@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button, Flex, Spinner, Text } from '@radix-ui/themes';
 import { redirectToLogin } from './redirectToLogin';
+import { revalidateWorkspaceQueries } from '../http/workspaceQueries';
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const location = useLocation();
@@ -11,26 +12,50 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const controller = new AbortController();
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    setStatus('loading');
+    let pending = false;
+    let verified = false;
+    let lastVerified = 0;
+
     const verifySession = async (canRetry: boolean) => {
+      pending = true;
       try {
         const res = await fetch('/api/v1/authenticated', { credentials: 'include', cache: 'no-store', signal: controller.signal });
         if (controller.signal.aborted) return;
         if (res.status === 503 && canRetry) {
           retryTimer = setTimeout(() => void verifySession(false), 500);
-        } else {
-          setStatus(res.status === 401 ? 'unauthenticated' : res.status === 200 ? 'ok' : 'unavailable');
+        } else if (res.status === 200) {
+          if (verified) revalidateWorkspaceQueries();
+          verified = true;
+          lastVerified = Date.now();
+          setStatus('ok');
+        } else if (res.status === 401) {
+          setStatus('unauthenticated');
+        } else if (!verified) {
+          setStatus('unavailable');
         }
       } catch {
-        if (!controller.signal.aborted) setStatus('unavailable');
+        if (!controller.signal.aborted && !verified) setStatus('unavailable');
+      } finally {
+        pending = false;
       }
     };
+
+    const recheck = () => {
+      if (verified && !pending && Date.now() - lastVerified > 1_000) void verifySession(false);
+    };
     void verifySession(true);
+    const onVisible = () => { if (document.visibilityState === 'visible') recheck(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', recheck);
+    window.addEventListener('online', recheck);
     return () => {
       clearTimeout(retryTimer);
       controller.abort();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('online', recheck);
     };
-  }, [location.pathname, attempt]);
+  }, [attempt]);
 
   if (status === 'loading') return (
     <Flex align="center" justify="center" style={{ minHeight: '100vh' }}>
@@ -41,7 +66,7 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   if (status === 'unavailable') return (
     <Flex direction="column" gap="3" align="center" justify="center" style={{ minHeight: '100vh' }}>
       <Text>Unable to verify your session. Check your connection and try again.</Text>
-      <Button onClick={() => setAttempt(value => value + 1)}>Try again</Button>
+      <Button onClick={() => { setStatus('loading'); setAttempt(value => value + 1); }}>Try again</Button>
     </Flex>
   );
 

@@ -24,7 +24,6 @@ import ViewPage from "../app/space/[spaceId]/view/[page]/page";
 import EditPage from "../app/space/[spaceId]/edit/[page]/page";
 import WhiteboardVersionsPage from "../app/space/[spaceId]/whiteboard/[pageId]/versions/page";
 const WhiteboardVersionViewPage = lazy(() => import("../app/space/[spaceId]/whiteboard/[pageId]/versions/[versionId]/page"));
-import EditSlugPage from "../app/edit/[...slug]/page";
 import NotificationsPage from "../app/user/notifications/page";
 import StoragePage from "../app/user/storage/page";
 import InviteActionPage from "../app/invite/action/page";
@@ -92,33 +91,36 @@ export default function AppDesktop() {
       <Routes>
         <Route path="/" element={<Navigate to="/space" replace />} />
         
-        <Route path="/space" element={<AuthGuard><SpaceLayout><SpacePage /></SpaceLayout></AuthGuard>} />
-        
-        <Route path="/space/:spaceId" element={<AuthGuard><SpaceDetailLayout /></AuthGuard>}>
-          <Route index element={<SpaceDetailOverview />} />
-          <Route path="view/:page" element={<RouteWrapper Component={ViewPage} />} />
-          <Route path="edit/:page" element={<RouteWrapper Component={EditPage} />} />
-          <Route path="whiteboard/:pageId/versions" element={<RouteWrapper Component={WhiteboardVersionsPage} />} />
-          <Route path="whiteboard/:pageId/versions/:versionId" element={<Suspense fallback={<div>Loading…</div>}><RouteWrapper Component={WhiteboardVersionViewPage} /></Suspense>} />
-          <Route path="settings" element={<SettingsLayout />}>
-            <Route index element={<Navigate to="users" replace />} />
-            <Route path="general" element={<GeneralSettings />} />
-            <Route path="users" element={<UsersSettings />} />
-            <Route path="users/add" element={<AddUserSettings />} />
-            <Route path="invites" element={<InvitesSettings />} />
-            <Route path="quota" element={<QuotaSettings />} />
+        <Route element={<AuthGuard><SpaceLayout /></AuthGuard>}>
+          <Route path="/space" element={<SpacePage />} />
+
+          <Route element={<SpaceDetailLayout />}>
+            <Route path="/space/:spaceId">
+              <Route index element={<SpaceDetailOverview />} />
+              <Route path="view/:page" element={<RouteWrapper Component={ViewPage} />} />
+              <Route path="edit/:page" element={<RouteWrapper Component={EditPage} />} />
+              <Route path="whiteboard/:pageId/versions" element={<RouteWrapper Component={WhiteboardVersionsPage} />} />
+              <Route path="whiteboard/:pageId/versions/:versionId" element={<Suspense fallback={<div>Loading…</div>}><RouteWrapper Component={WhiteboardVersionViewPage} /></Suspense>} />
+              <Route path="settings" element={<SettingsLayout />}>
+                <Route index element={<Navigate to="users" replace />} />
+                <Route path="general" element={<GeneralSettings />} />
+                <Route path="users" element={<UsersSettings />} />
+                <Route path="users/add" element={<AddUserSettings />} />
+                <Route path="invites" element={<InvitesSettings />} />
+                <Route path="quota" element={<QuotaSettings />} />
+              </Route>
+            </Route>
+            <Route path="/edit/:spaceId/:page" element={<RouteWrapper Component={EditPage} />} />
           </Route>
+
+          <Route path="/user" element={<UserLayout />}>
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="storage" element={<StoragePage />} />
+          </Route>
+
+          <Route path="/invite/action" element={<InviteActionPage />} />
+          <Route path="/contact" element={<ContactPage />} />
         </Route>
-
-        <Route path="/edit/:spaceId/:page" element={<AuthGuard><SpaceLayout><RouteWrapper Component={EditSlugPage} /></SpaceLayout></AuthGuard>} />
-
-        <Route path="/user" element={<AuthGuard><UserLayout /></AuthGuard>}>
-          <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="storage" element={<StoragePage />} />
-        </Route>
-
-        <Route path="/invite/action" element={<AuthGuard><InviteActionPage /></AuthGuard>} />
-        <Route path="/contact" element={<ContactPage />} />
       </Routes>
     </HashRouter>
   );
