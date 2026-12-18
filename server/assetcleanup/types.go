@@ -33,13 +33,14 @@ type DraftCoverageResult struct {
 }
 
 type MarkRunResult struct {
-	PagesScanned      int
-	AssetsMarked      int
-	AssetsDeleted     int
-	AssetsReactivated int
-	BytesRemoved      int64
-	ReachedRunCap     bool
-	CompletedAt       time.Time
+	ExpiredRecoveryRecords int64
+	PagesScanned           int
+	AssetsMarked           int
+	AssetsDeleted          int
+	AssetsReactivated      int
+	BytesRemoved           int64
+	ReachedRunCap          bool
+	CompletedAt            time.Time
 }
 
 type PurgeRunResult struct {

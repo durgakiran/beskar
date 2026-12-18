@@ -77,3 +77,25 @@ func normalizePrefix(raw string) string {
 		return strings.Trim(cleaned, "/")
 	}
 }
+
+// RecoveryConfig shares only the endpoint and region with the uploads client.
+// Never fall back to the upload credentials or its key prefix.
+func RecoveryConfig() (Config, error) {
+	cfg, err := LoadConfigFromEnv()
+	if err != nil {
+		return Config{}, err
+	}
+	recovery := Config{
+		Endpoint: cfg.Endpoint, Region: cfg.Region,
+		Bucket:          strings.TrimSpace(os.Getenv("RECOVERY_S3_BUCKET")),
+		AccessKeyID:     strings.TrimSpace(os.Getenv("RECOVERY_S3_ACCESS_KEY_ID")),
+		SecretAccessKey: strings.TrimSpace(os.Getenv("RECOVERY_S3_SECRET_ACCESS_KEY")),
+	}
+	if recovery.Bucket == "" || recovery.AccessKeyID == "" || recovery.SecretAccessKey == "" {
+		return Config{}, fmt.Errorf("storage: set RECOVERY_S3_BUCKET, RECOVERY_S3_ACCESS_KEY_ID and RECOVERY_S3_SECRET_ACCESS_KEY before purge or recovery")
+	}
+	if strings.EqualFold(recovery.Bucket, cfg.Bucket) || recovery.AccessKeyID == cfg.AccessKeyID {
+		return Config{}, fmt.Errorf("storage: recovery requires a separate bucket and access key")
+	}
+	return recovery, nil
+}

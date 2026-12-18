@@ -174,7 +174,8 @@ WHERE id = $1::uuid
 FROM core.attachment a
 JOIN core.page p ON p.id = a.page_id
 JOIN core.space s ON s.id = p.space_id
-WHERE a.deleted_at IS NOT NULL
+JOIN core.asset_reference_coverage c ON c.page_id=p.id
+WHERE c.cleanup_eligible AND a.deleted_at IS NOT NULL
   AND a.orphaned_at IS NOT NULL
   AND a.purged_at IS NULL
   AND a.deleted_at <= $1
@@ -195,7 +196,8 @@ LIMIT $2`
 FROM core.image_asset i
 JOIN core.page p ON p.id = i.page_id
 JOIN core.space s ON s.id = p.space_id
-WHERE i.deleted_at IS NOT NULL
+JOIN core.asset_reference_coverage c ON c.page_id=p.id
+WHERE c.cleanup_eligible AND i.deleted_at IS NOT NULL
   AND i.orphaned_at IS NOT NULL
   AND i.purged_at IS NULL
   AND i.deleted_at <= $1
@@ -218,18 +220,36 @@ SET purged_at = $2
 WHERE id = $1::uuid
   AND purged_at IS NULL`
 
+	lockAttachmentForPurge = `SELECT true FROM core.attachment x
+JOIN core.page p ON p.id=x.page_id
+JOIN core.space s ON s.id=p.space_id
+JOIN core.asset_reference_coverage c ON c.page_id=p.id
+WHERE x.id=$1::uuid AND x.deleted_at=$2 AND x.storage_path=$3 AND x.file_size=$4
+ AND x.orphaned_at IS NOT NULL AND x.purged_at IS NULL
+ AND s.deleted_at IS NULL AND c.cleanup_eligible
+FOR UPDATE OF x`
+
 	getAttachmentForRestoreQuery = `SELECT
     a.id::text,
     a.page_id,
     p.space_id,
     a.file_size,
     a.deleted_at,
-    a.purged_at
+    a.purged_at, a.storage_path
 FROM core.attachment a
 JOIN core.page p ON p.id = a.page_id
 JOIN core.space s ON s.id = p.space_id
 WHERE a.id = $1::uuid
-  AND s.deleted_at IS NULL`
+  AND s.deleted_at IS NULL FOR UPDATE OF a`
+
+	lockImageForPurge = `SELECT true FROM core.image_asset x
+JOIN core.page p ON p.id=x.page_id
+JOIN core.space s ON s.id=p.space_id
+JOIN core.asset_reference_coverage c ON c.page_id=p.id
+WHERE x.id=$1::uuid AND x.deleted_at=$2 AND x.storage_key=$3 AND x.file_size=$4
+ AND x.orphaned_at IS NOT NULL AND x.purged_at IS NULL
+ AND s.deleted_at IS NULL AND c.cleanup_eligible
+FOR UPDATE OF x`
 
 	getImageForRestoreQuery = `SELECT
     i.id::text,
@@ -237,22 +257,22 @@ WHERE a.id = $1::uuid
     p.space_id,
     i.file_size,
     i.deleted_at,
-    i.purged_at
+    i.purged_at, i.storage_key
 FROM core.image_asset i
 JOIN core.page p ON p.id = i.page_id
 JOIN core.space s ON s.id = p.space_id
 WHERE i.id = $1::uuid
-  AND s.deleted_at IS NULL`
+  AND s.deleted_at IS NULL FOR UPDATE OF i`
 
 	restoreAttachmentQuery = `UPDATE core.attachment
 SET orphaned_at = NULL,
-    deleted_at = NULL
+    deleted_at = NULL, purged_at = NULL
 WHERE id = $1::uuid
   AND deleted_at IS NOT NULL`
 
 	restoreImageQuery = `UPDATE core.image_asset
 SET orphaned_at = NULL,
-    deleted_at = NULL
+    deleted_at = NULL, purged_at = NULL
 WHERE id = $1::uuid
   AND deleted_at IS NOT NULL`
 )

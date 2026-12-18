@@ -48,4 +48,5 @@
     <include file="updates/page_ordering.xml" relativeToChangelogFile="true" />
     <include file="updates/page_fractional_ordering.xml" relativeToChangelogFile="true" />
     <include file="updates/whiteboard_preferences.xml" relativeToChangelogFile="true" />
+    <include file="updates/asset_recovery.xml" relativeToChangelogFile="true" />
 </databaseChangeLog>

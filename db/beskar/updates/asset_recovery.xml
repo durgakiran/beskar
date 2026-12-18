@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="asset-recovery-1" author="beskar">
+        <createTable schemaName="core" tableName="asset_recovery">
+            <column name="asset_type" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="deleted_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="original_key" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="recovery_key" type="TEXT">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="size_bytes" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sha256" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="copied_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey schemaName="core" tableName="asset_recovery"
+            columnNames="asset_type, asset_id, deleted_at" constraintName="asset_recovery_pkey"/>
+        <rollback>
+            <dropTable schemaName="core" tableName="asset_recovery"/>
+        </rollback>
+        <!-- Liquibase Community omits column checkConstraint attributes on PostgreSQL. -->
+        <modifySql dbms="postgresql">
+            <regExpReplace replace="^(CREATE TABLE [^(]+\()" with="$1
+                CHECK (asset_type IN ('attachment', 'image')),
+                CHECK (size_bytes >= 0),
+                CHECK (length(sha256) = 64), "/>
+        </modifySql>
+    </changeSet>
+    <changeSet id="asset-recovery-2" author="beskar">
+        <createIndex schemaName="core" tableName="asset_recovery" indexName="asset_recovery_copied_at_idx">
+            <column name="copied_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex schemaName="core" tableName="asset_recovery" indexName="asset_recovery_copied_at_idx"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

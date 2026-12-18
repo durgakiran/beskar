@@ -73,3 +73,27 @@ func TestNormalizePrefix(t *testing.T) {
 		})
 	}
 }
+
+func TestRecoveryConfig(t *testing.T) {
+	t.Setenv(envBucket, "uploads")
+	t.Setenv(envAccessKeyID, "app")
+	t.Setenv(envSecretAccessKey, "app-secret")
+	t.Setenv(envRegion, "auto")
+	t.Setenv(envEndpoint, "https://example.test")
+	t.Setenv(envPrefix, "uploads")
+	t.Setenv("RECOVERY_S3_BUCKET", "recovery")
+	t.Setenv("RECOVERY_S3_ACCESS_KEY_ID", "worker")
+	t.Setenv("RECOVERY_S3_SECRET_ACCESS_KEY", "worker-secret")
+	c, err := RecoveryConfig()
+	if err != nil || c.Bucket != "recovery" || c.Prefix != "" || c.AccessKeyID != "worker" || c.SecretAccessKey != "worker-secret" || c.Region != "auto" {
+		t.Fatal("invalid recovery configuration", err)
+	}
+	for k, v := range map[string]string{"RECOVERY_S3_BUCKET": "uploads", "RECOVERY_S3_ACCESS_KEY_ID": "app", "RECOVERY_S3_SECRET_ACCESS_KEY": ""} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, v)
+			if _, err := RecoveryConfig(); err == nil {
+				t.Error("unsafe recovery configuration accepted")
+			}
+		})
+	}
+}

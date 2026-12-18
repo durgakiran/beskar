@@ -3,9 +3,8 @@ package assetcleanup
 import (
 	"context"
 	"errors"
-	"io/fs"
+	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -322,10 +321,16 @@ func (w *Worker) RunMarkOnce(ctx context.Context) (MarkRunResult, error) {
 		}
 	}
 
-	result.CompletedAt = now
+	// Metadata expiry continues when physical object purges are paused.
+	result.ExpiredRecoveryRecords, err = expireRecoveryRecords(ctx, core.GetPool(), 1000, w.config.DryRun)
+	if err != nil {
+		return result, fmt.Errorf("expire asset recovery records: %w", err)
+	}
+	result.CompletedAt = time.Now().UTC()
 	w.setLastMarkRun(result)
 	core.Logger.Info("asset cleanup: mark pass completed",
 		zap.Int("pages_scanned", result.PagesScanned),
+		zap.Int64("expired_recovery_records", result.ExpiredRecoveryRecords),
 		zap.Int("assets_marked", result.AssetsMarked),
 		zap.Int("assets_deleted", result.AssetsDeleted),
 		zap.Int("assets_reactivated", result.AssetsReactivated),
@@ -378,26 +383,6 @@ func setPurgedAt(ctx context.Context, tx pgx.Tx, asset assetRow, at time.Time) e
 	}
 }
 
-func deleteBlob(ctx context.Context, asset assetRow) error {
-	store, err := blobstorage.RuntimeStore(ctx)
-	if err != nil {
-		return err
-	}
-
-	key := strings.TrimSpace(asset.StorageKey)
-	if asset.AssetType == assetref.AssetTypeAttachment {
-		key, err = core.NormalizeAttachmentStoragePath(asset.StorageKey)
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return err
-		}
-	}
-
-	return store.Delete(ctx, key)
-}
-
 func (w *Worker) RunPurgeOnce(ctx context.Context) (PurgeRunResult, error) {
 	result := PurgeRunResult{}
 	if !w.config.PurgeEnabled {
@@ -434,7 +419,7 @@ func (w *Worker) RunPurgeOnce(ctx context.Context) (PurgeRunResult, error) {
 		return candidates[i].DeletedAt.Before(*candidates[j].DeletedAt)
 	})
 
-	now := time.Now().UTC()
+	var failures []error
 	for _, asset := range candidates {
 		if result.AssetsPurged >= w.config.MaxPurgesPerRun {
 			result.ReachedRunCap = true
@@ -462,20 +447,24 @@ func (w *Worker) RunPurgeOnce(ctx context.Context) (PurgeRunResult, error) {
 		)
 
 		if !w.config.DryRun {
-			if err := deleteBlob(ctx, asset); err != nil {
-				return result, err
-			}
-
-			tx, err := core.GetPool().Begin(ctx)
+			uploads, err := blobstorage.RuntimeStore(ctx)
 			if err != nil {
 				return result, err
 			}
-			if err := setPurgedAt(ctx, tx, asset, now); err != nil {
-				tx.Rollback(ctx)
+			recovery, err := blobstorage.RecoveryStore()
+			if err != nil {
 				return result, err
 			}
-			if err := tx.Commit(ctx); err != nil {
-				return result, err
+			purged, err := purgeAsset(ctx, core.GetPool(), uploads, recovery, asset)
+			if err != nil {
+				if ctx.Err() != nil {
+					return result, ctx.Err()
+				}
+				failures = append(failures, fmt.Errorf("purge %s %s: %w", asset.AssetType, asset.AssetID, err))
+				continue
+			}
+			if !purged {
+				continue
 			}
 		}
 
@@ -483,13 +472,14 @@ func (w *Worker) RunPurgeOnce(ctx context.Context) (PurgeRunResult, error) {
 		result.BytesPurged += asset.SizeBytes
 	}
 
-	result.CompletedAt = now
+	result.CompletedAt = time.Now().UTC()
 	w.setLastPurgeRun(result)
 	core.Logger.Info("asset cleanup: purge pass completed",
 		zap.Int("assets_purged", result.AssetsPurged),
+		zap.Int("failures", len(failures)),
 		zap.Int64("bytes_purged", result.BytesPurged),
 		zap.Bool("reached_run_cap", result.ReachedRunCap),
 		zap.Bool("dry_run", w.config.DryRun),
 	)
-	return result, nil
+	return result, errors.Join(failures...)
 }

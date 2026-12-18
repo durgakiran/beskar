@@ -45,3 +45,14 @@ func ResetForTest() {
 	runtime = nil
 	rtErr = nil
 }
+
+// Keep recovery optional for servers that only serve uploads.
+var recoveryStore = sync.OnceValues(func() (Store, error) {
+	cfg, err := RecoveryConfig()
+	if err != nil {
+		return nil, err
+	}
+	return NewS3Store(context.Background(), cfg)
+})
+
+func RecoveryStore() (Store, error) { return recoveryStore() }

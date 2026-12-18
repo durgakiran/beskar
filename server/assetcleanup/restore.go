@@ -2,24 +2,34 @@ package assetcleanup
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/durgakiran/beskar/assetref"
 	"github.com/durgakiran/beskar/core"
 	"github.com/durgakiran/beskar/quota"
+	"github.com/durgakiran/beskar/storage"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func RestoreAsset(ctx context.Context, assetType string, assetID string) (RestoreResult, error) {
-	tx, err := core.GetPool().Begin(ctx)
+	uploads, err := storage.RuntimeStore(ctx)
+	if err != nil {
+		return RestoreResult{}, err
+	}
+	return restoreAsset(ctx, core.GetPool(), uploads, storage.RecoveryStore, assetType, assetID)
+}
+
+func restoreAsset(ctx context.Context, pool *pgxpool.Pool, uploads storage.Store, getRecovery func() (storage.Store, error), assetType, assetID string) (RestoreResult, error) {
+	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return RestoreResult{}, err
 	}
 	defer tx.Rollback(ctx)
 
 	var (
+		raw       string
 		result    RestoreResult
 		pageID    int64
 		spaceID   uuid.UUID
@@ -30,9 +40,9 @@ func RestoreAsset(ctx context.Context, assetType string, assetID string) (Restor
 
 	switch assetType {
 	case assetref.AssetTypeAttachment:
-		err = tx.QueryRow(ctx, getAttachmentForRestoreQuery, assetID).Scan(&result.AssetID, &pageID, &spaceID, &sizeBytes, &deletedAt, &purgedAt)
+		err = tx.QueryRow(ctx, getAttachmentForRestoreQuery, assetID).Scan(&result.AssetID, &pageID, &spaceID, &sizeBytes, &deletedAt, &purgedAt, &raw)
 	case assetref.AssetTypeImage:
-		err = tx.QueryRow(ctx, getImageForRestoreQuery, assetID).Scan(&result.AssetID, &pageID, &spaceID, &sizeBytes, &deletedAt, &purgedAt)
+		err = tx.QueryRow(ctx, getImageForRestoreQuery, assetID).Scan(&result.AssetID, &pageID, &spaceID, &sizeBytes, &deletedAt, &purgedAt, &raw)
 	default:
 		return RestoreResult{}, fmt.Errorf("unsupported asset type: %s", assetType)
 	}
@@ -47,8 +57,8 @@ func RestoreAsset(ctx context.Context, assetType string, assetID string) (Restor
 	if deletedAt == nil {
 		return result, nil
 	}
-	if purgedAt != nil {
-		return result, errors.New("asset blob already purged; restore requires object-version recovery")
+	if err = restoreFile(ctx, tx, uploads, getRecovery, assetType, assetID, raw, sizeBytes, *deletedAt, purgedAt != nil); err != nil {
+		return result, err
 	}
 
 	switch assetType {
