@@ -975,6 +975,41 @@ function textColorKey(shape: GlideShape): string {
   return 'labelColor';
 }
 
+function resizeTextForFontSize(
+  shape: GlideShape,
+  util: ShapeUtil,
+  patch: Record<string, unknown>,
+  elementId: string,
+): Record<string, unknown> {
+  const updated = { ...shape, props: { ...shape.props, ...patch } };
+  const text = util.getRichTextDescriptor(updated);
+  if (!text || text.sizeMode === 'fixed') return patch;
+
+  const minWidth = text.fontSize * 0.6;
+  const minHeight = text.fontSize * text.lineHeight;
+  const w = text.sizeMode === 'auto' ? minWidth : text.w;
+  const view = document.getElementById(elementId)?.querySelector<HTMLElement>('.glideboard-rich-text-view');
+  const content = view?.firstElementChild;
+  if (view && content) {
+    // Measure the rich text at the new size before saving its geometry with the style.
+    const previousSize = view.style.fontSize;
+    view.style.fontSize = `${text.fontSize}px`;
+    try {
+      return {
+        ...patch,
+        w: text.sizeMode === 'auto' ? Math.max(w, content.scrollWidth) : w,
+        h: Math.max(minHeight, content.scrollHeight),
+      };
+    } finally {
+      view.style.fontSize = previousSize;
+    }
+  }
+
+  // The canvas can cull offscreen selections. Use the text layout without the old bounds.
+  const bounds = util.getVisualBounds({ ...updated, props: { ...updated.props, w, h: minHeight } });
+  return { ...patch, w: text.sizeMode === 'auto' ? Math.ceil(bounds.w) : w, h: Math.ceil(bounds.h) };
+}
+
 function canResizeFromInspector(editor: ReturnType<typeof useGlideboardController>['editor'], shape: GlideShape) {
   return shape.type !== 'group' && !editor.getShapeUtil(shape).hideResizeHandles(shape);
 }
@@ -1083,7 +1118,11 @@ export function StylePanel() {
         const util = editor.getShapeUtil(current) as LabelStyleUtil;
         const patch = customTarget?.id === current.id ? customTarget.patch(current, props)
           : util.shapeLabelTypography?.patch(current, props) ?? props;
-        editor.updateShape(current.id as ShapeId, { props: patch });
+        editor.updateShape(current.id as ShapeId, {
+          props: current.type === 'text' && 'fontSize' in patch
+            ? resizeTextForFontSize(current, util, patch, controller.domId(`shape-${current.id}`))
+            : patch,
+        });
       }
     });
     if (customTarget) return;
