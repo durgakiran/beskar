@@ -1,6 +1,6 @@
 {
   "name": "@durgakiran/glideline",
-  "version": "0.0.10-alpha.8",
+  "version": "0.0.10-alpha.9",
   "description": "",
   "type": "module",
   "main": "./dist/index.js",

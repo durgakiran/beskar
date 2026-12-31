@@ -31,6 +31,7 @@ import {
   type TransactionOptions,
   type TransactionResult,
 } from './store.js';
+import { carryStrokePoints, withPosition } from './stroke-points.js';
 import { CURRENT_STORE_VERSION, DEFAULT_PAGE_ID, GlideSchema } from './schema.js';
 import { GlideCamera } from './camera.js';
 import { HistoryManager, commandIdFromLabel, createReadonlyHistoryView } from './history.js';
@@ -1650,7 +1651,7 @@ export class GlideEditor {
 
   setShapePrecision(id: ShapeId, patch: ShapePrecisionPatch): void {
     const shape = this._getTransformRoots([id], 1)[0]!;
-    let nextPatch: Partial<GlideShape> = {};
+    let next = shape;
     if (patch.w !== undefined || patch.h !== undefined) {
       const bounds = this.getShapeLocalBounds(id);
       let w = Math.max(1, patch.w ?? bounds.w);
@@ -1659,25 +1660,24 @@ export class GlideEditor {
         if (patch.w !== undefined && patch.h === undefined) h = w * bounds.h / bounds.w;
         if (patch.h !== undefined && patch.w === undefined) w = h * bounds.w / bounds.h;
       }
-      nextPatch = this._getResizePatch(shape, w, h, patch.lockAspect ?? false);
+      next = { ...shape, ...this._getResizePatch(shape, w, h, patch.lockAspect ?? false) } as GlideShape;
     }
     if (patch.rotation !== undefined && shape.type !== 'arrow') {
       const bounds = this.getShapeLocalBounds(id);
       const center = { x: bounds.minX + bounds.w / 2, y: bounds.minY + bounds.h / 2 };
       const pageCenter = this.localToPage(id, center);
-      const candidate = { ...shape, ...nextPatch, rotation: patch.rotation,
-        props: { ...shape.props, ...(nextPatch.props ?? {}) } } as GlideShape;
+      const candidate = { ...next, rotation: patch.rotation } as GlideShape;
       const translation = this.transforms.getTranslationForLocalPoint(candidate, center, pageCenter);
-      nextPatch = { ...nextPatch, x: translation.x, y: translation.y, rotation: patch.rotation };
+      next = withPosition(candidate, translation);
     }
     if (patch.x !== undefined || patch.y !== undefined) {
       const world = this.getShapeVisualWorldBounds(id);
       const delta = { x: (patch.x ?? world.minX) - world.minX, y: (patch.y ?? world.minY) - world.minY };
       const localDelta = this.pageDeltaToParent(shape.parentId, delta);
-      nextPatch.x = (nextPatch.x ?? shape.x) + localDelta.x;
-      nextPatch.y = (nextPatch.y ?? shape.y) + localDelta.y;
+      next = withPosition(next, { x: next.x + localDelta.x, y: next.y + localDelta.y });
     }
-    this._applyShapePatches('shape.set-precision', 'Set Shape Geometry', new Map([[id, nextPatch]]));
+    const { x, y, rotation, props } = next;
+    this._applyShapePatches('shape.set-precision', 'Set Shape Geometry', new Map([[id, { x, y, rotation, props } as Partial<GlideShape>]]));
   }
 
   resetShapeRotations(ids: readonly ShapeId[]): void {
@@ -1742,14 +1742,15 @@ export class GlideEditor {
       initialShape: shape as any, initialBounds: bounds,
       newBounds: makeBox(bounds.minX, bounds.minY, w, h),
     }) as Partial<GlideShape>;
-    const candidate = { ...shape, ...result, x: shape.x, y: shape.y,
-      props: { ...shape.props, ...(result.props ?? {}) } } as GlideShape;
+    const candidate = withPosition({ ...shape, ...result,
+      props: { ...shape.props, ...(result.props ?? {}) } } as GlideShape, shape);
     const nextBounds = util.getGeometry(candidate as any).getBounds();
     const translation = this.transforms.getTranslationForLocalPoint(candidate, {
       x: nextBounds.minX + nextBounds.w / 2,
       y: nextBounds.minY + nextBounds.h / 2,
     }, pageCenter);
-    return { ...result, x: translation.x, y: translation.y };
+    const { x, y, props } = withPosition(candidate, translation);
+    return { ...result, x, y, props } as Partial<GlideShape>;
   }
 
   private _applyShapePatches(
@@ -2236,9 +2237,10 @@ export class GlideEditor {
           },
         });
       } else {
-        Object.assign(copied, this.transforms.getLocalPlacementForWorldTransform(
+        const placement = this.transforms.getLocalPlacementForWorldTransform(
           source, this.getWorldTransform(rootId), pageId,
-        ), { parentId: pageId });
+        );
+        Object.assign(copied, withPosition(copied, placement), { rotation: placement.rotation, parentId: pageId });
       }
     }
     for (const record of documentRecords) {
@@ -2317,8 +2319,7 @@ export class GlideEditor {
     }
     for (const record of records) {
       if (!payload.rootIds.includes(record['id'] as ShapeId) || record['kind'] !== 'shape') continue;
-      record['x'] = Number(record['x']) + offset.x;
-      record['y'] = Number(record['y']) + offset.y;
+      Object.assign(record, withPosition(record, { x: Number(record['x']) + offset.x, y: Number(record['y']) + offset.y }));
       if (record['type'] === 'arrow') {
         const props = record['props'] as ArrowShape['props'];
         if (props.manualRoute) {
@@ -2640,8 +2641,12 @@ export class GlideEditor {
     };
     this.assertMutationAllowed(mutationRequest);
 
+    const execute = (tx: StoreTransaction): T => command.execute({
+      ...tx,
+      update: (id, updater) => tx.update(id, record => carryStrokePoints(record as AnyRecord, updater(record))),
+    });
     if (this.interactions.previewing) {
-      return this.interactions.transact(command.execute);
+      return this.interactions.transact(execute);
     }
     return this._store.transact({
       origin: 'user',
@@ -2651,7 +2656,7 @@ export class GlideEditor {
       ...(options.actorId === undefined ? {} : { actorId: options.actorId }),
       history: options.history === 'ignore' ? 'ignore' : 'record',
       scope: options.scope ?? 'document',
-    }, command.execute, this._localMutationCapability).value;
+    }, execute, this._localMutationCapability).value;
   }
 
   /**

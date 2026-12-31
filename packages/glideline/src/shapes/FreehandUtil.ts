@@ -11,7 +11,7 @@
  *
  */
 
-import { ShapeUtil } from './ShapeUtil.js';
+import { ShapeUtil, type ResizeInfo } from './ShapeUtil.js';
 import { T } from '../validators.js';
 import { defineMigrations } from '../migrations.js';
 import { makeBox } from '../types.js';
@@ -241,6 +241,21 @@ export class FreehandUtil extends ShapeUtil<FreehandShape> {
       boundsPadding: shape.props.isHighlighter || shape.props.isPencil || points.length === 1 ? radius : 0,
       hitThreshold: shape.props.isHighlighter || shape.props.isPencil ? Math.max(5, radius) : undefined,
     });
+  }
+
+  override onResize(shape: FreehandShape, info: ResizeInfo<FreehandShape>): Partial<FreehandShape> {
+    const { initialShape: { x, y, props }, scaleX, scaleY } = info;
+    const position = super.onResize(shape, info);
+    const origin = { x: position.x ?? x, y: position.y ?? y };
+    return {
+      ...origin,
+      props: {
+        ...props,
+        points: props.points.map(point => ({
+          ...point, x: origin.x + (point.x - x) * scaleX, y: origin.y + (point.y - y) * scaleY,
+        })),
+      },
+    };
   }
 
   toSvg(shape: FreehandShape): SVGElement {
