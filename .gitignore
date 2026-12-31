@@ -76,3 +76,10 @@ docs/api/*
 docs/audits
 docs/sql
 docs/*.md
+
+# These name the registry and read the token from NPM_TOKEN. Never put a token in them.
+!/packages/canvas-text-editor/.npmrc
+!/packages/editor/.npmrc
+!/packages/glideboard/.npmrc
+!/packages/glideline/.npmrc
+!/packages/whiteboard/.npmrc
