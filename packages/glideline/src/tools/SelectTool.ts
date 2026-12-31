@@ -8,6 +8,7 @@ import type { LineShape } from '../shapes/LineUtil.js';
 import type { BindingPreviewCandidate } from '../editor.js';
 import { buildArrowBindingRecord } from '../arrow-records.js';
 import { resolveBindingCandidate } from '../binding-candidate.js';
+import { withPosition } from '../stroke-points.js';
 import { getOrthoDrag, pruneOrthoRouteAfterReconnect } from '../ortho-editing.js';
 import type { ResizeHandle, ResizeInfo } from '../shapes/ShapeUtil.js';
 import {
@@ -1197,11 +1198,11 @@ class DraggingResize extends StateNode {
         newBounds: makeBox(bounds.minX, bounds.minY,
           Math.max(1, bounds.w * scale), Math.max(1, bounds.h * scale)),
       }) as any;
-      const nextShape = { ...shape, ...resized, x: shape.x, y: shape.y,
-        props: { ...shape.props, ...(resized.props ?? {}) } } as import('../types.js').GlideShape;
+      const nextShape = withPosition({ ...shape, ...resized,
+        props: { ...shape.props, ...(resized.props ?? {}) } } as import('../types.js').GlideShape, shape);
       const desiredWorld = multiplyMatrices(scaleWorld, initial.worldTransform);
       const placement = this.editor.transforms.getLocalPlacementForWorldTransform(nextShape, desiredWorld, shape.parentId);
-      this.editor.updateShape(id, { ...resized, ...placement });
+      this.editor.updateShape(id, { ...resized, ...placement, props: withPosition(nextShape, placement).props });
     }
   }
 
@@ -1250,7 +1251,7 @@ class DraggingResize extends StateNode {
     }
 
     const util = this.editor.getShapeUtil(shape.type);
-    const localInitialShape = { ...shape, x: bounds.minX, y: bounds.minY };
+    const localInitialShape = withPosition(shape, { x: bounds.minX, y: bounds.minY });
     const newBounds = makeBox(bounds.minX, bounds.minY, width, height);
     const result = util.onResize(localInitialShape as any, {
       handle,
@@ -1260,13 +1261,11 @@ class DraggingResize extends StateNode {
       initialBounds: bounds,
       newBounds,
     });
-    const resizedShape = {
-      ...shape,
+    const resizedShape = withPosition({
+      ...localInitialShape,
       ...result,
-      x: shape.x,
-      y: shape.y,
       props: { ...shape.props, ...((result as any).props ?? {}) },
-    } as import('../types.js').GlideShape;
+    } as import('../types.js').GlideShape, shape);
     const resizedBounds = util.getGeometry(resizedShape as any).getBounds();
     const opposite = (candidate: import('../types.js').Box2d): Vec2 => ({
       x: handle.includes('w') ? candidate.maxX
@@ -1284,6 +1283,7 @@ class DraggingResize extends StateNode {
       ...result,
       x: translation.x,
       y: translation.y,
+      props: withPosition(resizedShape, translation).props,
     });
   }
 
