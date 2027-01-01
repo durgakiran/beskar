@@ -62,6 +62,14 @@ function stylusTilt(event: Pick<PointerEvent, 'pointerType' | 'tiltX' | 'tiltY'>
   return { tilt: Math.min(1, magnitude / 90), tiltDirection: { x: x / cap, y: y / cap } };
 }
 
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_SLOP = 8;
+
+/** Tools that place something at once. A finger has to lift first, because it may be half of a pinch. */
+function placesOnPress(tool: string): boolean {
+  return tool === 'text' || tool === 'sticky-note';
+}
+
 function isFreehandTool(tool: string | undefined): boolean {
   return tool === 'draw' || tool === 'pencil' || tool === 'highlighter';
 }
@@ -870,6 +878,9 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
   const isPointerDownRef = useRef(false);
   const activePointerTypeRef = useRef<string | null>(null);
   const lastPressWasIgnoredTouchRef = useRef(false);
+  const touchPressRef = useRef<{ selection: ShapeId[]; place: (() => void) | null } | null>(null);
+  const suppressClickRef = useRef(false);
+  const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
   const segmentDragCursorRef = useRef<string | null>(null);
   const awarenessCursorFrameRef = useRef<number | null>(null);
   const latestAwarenessCursorRef = useRef<Vec2 | null>(null);
@@ -1040,8 +1051,37 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
 
   const getHandleAtEvent = useCallback((event: React.PointerEvent) => {
     const { page } = getPagePoint(event);
-    return getHandleAtPagePoint(editor, page.x, page.y);
+    return getHandleAtPagePoint(editor, page.x, page.y, event.pointerType === 'touch');
   }, [editor, getPagePoint]);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressRef.current) clearTimeout(longPressRef.current.timer);
+    longPressRef.current = null;
+  }, []);
+
+  /** Drops what a finger started, as if it had never touched the board. */
+  const abandonTouchPress = useCallback((keepSelection = false) => {
+    cancelLongPress();
+    const press = touchPressRef.current;
+    touchPressRef.current = null;
+    if (!isPointerDownRef.current || activePointerTypeRef.current !== 'touch') return;
+    clearPendingDrawMove();
+    const reportStroke = strokeDiagnostics.pointerEnded();
+    updatePointerPosition(null);
+    isPointerDownRef.current = false;
+    activePointerTypeRef.current = null;
+    setPointerEditTool(null);
+    controller.isCanvasDraggingRef.current = false;
+    controller.activePointerIdRef.current = null;
+    controller.deferredToolRestoreRef.current = null;
+    segmentDragCursorRef.current = null;
+    // Selecting the tool again discards its unfinished work and keeps the tool.
+    editor.setCurrentTool(editor.currentToolId.peek(), { preserveSelection: true });
+    if (press && !keepSelection) editor.setSelectedShapeIds(press.selection.filter(id => editor.getShape(id)));
+    reportStroke?.('touch-gesture');
+  }, [cancelLongPress, clearPendingDrawMove, controller, editor, strokeDiagnostics, updatePointerPosition]);
+
+  useEffect(() => cancelLongPress, [cancelLongPress]);
 
   const cancelPointerInteraction = useCallback((
     reason: 'pointercancel' | 'lostpointercapture' | 'window-blur' | 'unmount' | 'pen-takeover',
@@ -1049,6 +1089,8 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
     event?: PointerEvent,
   ) => {
     if (pointerId !== undefined && pointerId !== controller.activePointerIdRef.current) return;
+    cancelLongPress();
+    touchPressRef.current = null;
     if (!isPointerDownRef.current && !editor.interactions.active) return;
     flushDrawMove();
     const reportStroke = strokeDiagnostics.pointerEnded();
@@ -1082,7 +1124,7 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
     isMiddleDraggingRef.current = false;
     originalToolBeforeMiddleDragRef.current = null;
     controller.deferredToolRestoreRef.current = null;
-  }, [controller, editor, flushDrawMove, strokeDiagnostics, updatePointerPosition]);
+  }, [cancelLongPress, controller, editor, flushDrawMove, strokeDiagnostics, updatePointerPosition]);
 
   const onPointerDown = useCallback((event: React.PointerEvent) => {
     if (event.button !== 0 && event.button !== 1) return;
@@ -1127,6 +1169,8 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
 
     const { screen, page } = getPagePoint(event);
     updatePointerPosition(screen);
+    const isTouch = event.pointerType === 'touch';
+    touchPressRef.current = isTouch ? { selection: editor.getSelectedShapeIds(), place: null } : null;
     const handleId = readOnly ? null : getHandleAtEvent(event);
 
     if (handleId && event.button === 0) {
@@ -1168,7 +1212,7 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
       || tool === 'area-eraser' || tool === 'asset')) {
       setPointerEditTool(tool);
     }
-    editor.dispatchEvent({
+    const down = {
       type: 'pointerDown',
       point: page,
       screenPoint: screen,
@@ -1178,20 +1222,44 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
       pointerType: event.pointerType,
       target: (hit && event.button === 0) ? 'shape' : 'canvas',
       shapeId: (hit && event.button === 0) ? (hit.id as ShapeId) : undefined,
-    } as any);
-    if (isFreehandTool(tool)) strokeDiagnostics.strokeStarted();
-    if (!readOnly && editor.editingShapeId.peek() !== editingBefore) {
-      preventFocusStealRef.current = true;
+    };
+    const press = () => {
+      editor.dispatchEvent(down as any);
+      if (!readOnly && editor.editingShapeId.peek() !== editingBefore) preventFocusStealRef.current = true;
+    };
+    if (isTouch && touchPressRef.current && placesOnPress(tool)) {
+      touchPressRef.current.place = press;
+      return;
     }
-  }, [cancelPointerInteraction, controller, editor, getHandleAtEvent, getPagePoint, getShapeAtEvent, readOnly, strokeDiagnostics, updatePointerPosition]);
+    press();
+    if (isFreehandTool(tool)) strokeDiagnostics.strokeStarted();
+    if (isTouch && !readOnly && tool === 'select' && !editor.editingShapeId.peek()) {
+      // Safari on iPhone and iPad has no long-press menu of its own.
+      const { clientX, clientY, pointerId } = event;
+      cancelLongPress();
+      longPressRef.current = { x: clientX, y: clientY, timer: window.setTimeout(() => {
+        longPressRef.current = null;
+        if (controller.activePointerIdRef.current !== pointerId) return;
+        abandonTouchPress(true);
+        controller.touchNavigation.ignore(pointerId);
+        suppressClickRef.current = true;
+        containerRef.current?.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true, cancelable: true, clientX, clientY,
+        }));
+      }, LONG_PRESS_MS) };
+    }
+  }, [abandonTouchPress, cancelLongPress, cancelPointerInteraction, controller, editor, getHandleAtEvent, getPagePoint, getShapeAtEvent, readOnly, strokeDiagnostics, updatePointerPosition]);
 
   const ignoresTouch = useCallback((event: { pointerType: string }) => (
-    event.pointerType === 'touch' && controller.penModeSignal.peek()
-  ), [controller]);
+    // The Hand cannot mark the board, so a finger may move it even while the pen writes.
+    event.pointerType === 'touch' && controller.penModeSignal.peek() && editor.currentToolId.peek() !== 'hand'
+  ), [controller, editor]);
 
   const onPointerMove = useCallback((event: React.PointerEvent) => {
     if (ignoresTouch(event)) return;
     if (isPointerDownRef.current && event.pointerId !== controller.activePointerIdRef.current) return;
+    const held = longPressRef.current;
+    if (held && Math.hypot(event.clientX - held.x, event.clientY - held.y) > LONG_PRESS_SLOP) cancelLongPress();
     const { screen, page, rect } = getPagePoint(event);
     updatePointerPosition(screen);
     const currentTool = editor.currentToolId.peek();
@@ -1236,7 +1304,7 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
         });
       }
     }
-  }, [controller, editor, getPagePoint, ignoresTouch, queueDrawMove, strokeDiagnostics, updatePointerPosition]);
+  }, [cancelLongPress, controller, editor, getPagePoint, ignoresTouch, queueDrawMove, strokeDiagnostics, updatePointerPosition]);
 
   useEffect(() => {
     const awareness = controller.awarenessSignal.peek();
@@ -1247,6 +1315,10 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
 
   const onPointerUp = useCallback((event: React.PointerEvent) => {
     if (!isPointerDownRef.current || event.pointerId !== controller.activePointerIdRef.current) return;
+    cancelLongPress();
+    const place = touchPressRef.current?.place;
+    touchPressRef.current = null;
+    place?.();
     flushDrawMove();
     isPointerDownRef.current = false;
     activePointerTypeRef.current = null;
@@ -1296,7 +1368,7 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
       const handleId = controller.readOnlySignal.peek() ? null : getHandleAtPagePoint(editor, page.x, page.y);
       containerRef.current.style.cursor = getCanvasToolCursor(editor.currentToolId.peek(), handleId, event.buttons, editor);
     }
-  }, [controller, editor, flushDrawMove, getPagePoint, strokeDiagnostics, updatePointerPosition]);
+  }, [cancelLongPress, controller, editor, flushDrawMove, getPagePoint, strokeDiagnostics, updatePointerPosition]);
 
   useEffect(() => {
     const handleWindowBlur = () => {
@@ -1351,16 +1423,26 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
   }, [controller, editor, ignoresTouch, updatePointerPosition]);
 
   const suppressTouchMouseEvent = useCallback((event: React.MouseEvent) => {
-    if (!controller.penModeSignal.peek()) return;
+    // The long-press menu comes from here, and the touch behind it was not ignored.
+    if (!lastPressWasIgnoredTouchRef.current) return;
     const native = event.nativeEvent;
     // Some browsers dispatch a MouseEvent without a pointerType for a touch double-click or menu.
-    const isTouch = 'pointerType' in native && native.pointerType
-      ? native.pointerType === 'touch' : lastPressWasIgnoredTouchRef.current;
-    if (isTouch) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }, [controller]);
+    if ('pointerType' in native && native.pointerType && native.pointerType !== 'touch') return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
+
+  useEffect(() => {
+    const canvas = containerRef.current;
+    if (!canvas) return;
+    // A tap that ends a two-finger gesture or a long press must not also click.
+    const onTouchEnd = (event: TouchEvent) => {
+      if (event.cancelable && suppressClickRef.current) event.preventDefault();
+      if (event.touches.length === 0) suppressClickRef.current = false;
+    };
+    canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => canvas.removeEventListener('touchend', onTouchEnd);
+  }, []);
 
   const cameraTransform = `matrix(${camera.z}, 0, 0, ${camera.z}, ${-camera.x * camera.z}, ${-camera.y * camera.z})`;
   const assetPlacementArmed = activeTool === 'asset' || undefined;
@@ -1383,12 +1465,40 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
         cursor: canvasCursor,
       }}
       onPointerDownCapture={event => {
-        const ignore = ignoresTouch(event);
+        const { touchNavigation } = controller;
+        if (event.pointerType === 'pen') touchNavigation.pen(true);
+        const navigates = touchNavigation.down(event, {
+          keepWork: !readOnly && editor.currentToolId.peek() !== 'hand',
+          penMode: controller.penModeSignal.peek(),
+        });
+        if (navigates) {
+          suppressClickRef.current = true;
+          // A palm beside a working finger or pen changes nothing.
+          if (touchNavigation.active) {
+            const first = controller.activePointerIdRef.current;
+            abandonTouchPress();
+            // The element under a finger can leave the page as the board moves.
+            if (first !== null) containerRef.current!.setPointerCapture(first);
+          }
+        }
+        const ignore = navigates || ignoresTouch(event);
+        if (ignore) containerRef.current!.setPointerCapture(event.pointerId);
         lastPressWasIgnoredTouchRef.current = ignore;
         if (ignore) {
           event.preventDefault();
           event.stopPropagation();
         }
+      }}
+      onPointerMoveCapture={event => {
+        if (controller.touchNavigation.move(event)) event.stopPropagation();
+      }}
+      onPointerUpCapture={event => {
+        if (event.pointerType === 'pen') controller.touchNavigation.pen(false);
+        if (controller.touchNavigation.up(event)) event.stopPropagation();
+      }}
+      onPointerCancelCapture={event => {
+        if (event.pointerType === 'pen') controller.touchNavigation.pen(false);
+        if (controller.touchNavigation.up(event)) event.stopPropagation();
       }}
       onPointerDown={onPointerDown}
       onPointerEnter={event => {

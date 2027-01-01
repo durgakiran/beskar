@@ -1,14 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { getOrthoRouteMenu, type ArrowShape, type OrthoRoutePoint, type ShapeId } from '@durgakiran/glideline';
 import { useGlideboardController } from './GlideboardContext.js';
 import { wbTheme } from './theme.js';
+import type { GlideboardMenuClipboard } from './types.js';
+
+const EDGE = 8;
 
 interface ContextMenuProps {
   position: { x: number; y: number } | null;
   onClose: () => void;
+  clipboard?: GlideboardMenuClipboard;
 }
 
-export function ContextMenu({ position, onClose }: ContextMenuProps) {
+export function ContextMenu({ position, onClose, clipboard }: ContextMenuProps) {
   const controller = useGlideboardController();
   const editor = controller.editor;
   const menuRef = useRef<HTMLDivElement>(null);
@@ -23,6 +27,15 @@ export function ContextMenu({ position, onClose }: ContextMenuProps) {
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [onClose, position]);
+
+  // Keep the whole menu on screen. A phone is often shorter than the menu, which then scrolls.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu || !position) return;
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(EDGE, Math.min(position.x, window.innerWidth - width - EDGE))}px`;
+    menu.style.top = `${Math.max(EDGE, Math.min(position.y, window.innerHeight - height - EDGE))}px`;
+  }, [position]);
 
   if (!position) return null;
 
@@ -64,13 +77,15 @@ export function ContextMenu({ position, onClose }: ContextMenuProps) {
       x: position.x - rect.left,
       y: position.y - rect.top,
     });
-    editor.paste(pagePoint);
+    if (clipboard) clipboard.paste(pagePoint);
+    else editor.paste(pagePoint);
     onClose();
   };
 
   return (
     <div
       ref={menuRef}
+      data-glideboard-role="context-menu"
       style={{
         position: 'fixed',
         left: position.x,
@@ -82,6 +97,10 @@ export function ContextMenu({ position, onClose }: ContextMenuProps) {
         padding: '8px 0',
         zIndex: 9999,
         minWidth: 180,
+        boxSizing: 'border-box',
+        maxHeight: `calc(100dvh - ${2 * EDGE}px)`,
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
         color: wbTheme.text,
         fontFamily: 'inherit',
         fontSize: 13,
@@ -100,7 +119,11 @@ export function ContextMenu({ position, onClose }: ContextMenuProps) {
           <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
         </>
       )}
-      <MenuItem label="Copy" shortcut="Cmd+C" disabled={!hasSelection} onClick={() => { editor.copy(selectedIds); onClose(); }} />
+      <MenuItem label="Copy" shortcut="Cmd+C" disabled={!hasSelection} onClick={() => {
+        if (clipboard) clipboard.copy(selectedIds as ShapeId[]);
+        else editor.copy(selectedIds);
+        onClose();
+      }} />
       <MenuItem label="Paste" shortcut="Cmd+V" disabled={false} onClick={handlePaste} />
       <MenuItem label="Duplicate" shortcut="Cmd+D" disabled={!hasSelection} onClick={() => { editor.duplicateShapes(selectedIds, { x: 20, y: 20 }); onClose(); }} />
       <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
@@ -149,11 +172,12 @@ function MenuItem({
   onClick: () => void;
   color?: string;
 }) {
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return (
     <div
       onClick={disabled ? undefined : onClick}
       style={{
-        padding: '6px 16px',
+        padding: touch ? '12px 16px' : '6px 16px',
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.4 : 1,
         color: color || 'inherit',
@@ -170,7 +194,7 @@ function MenuItem({
       }}
     >
       <span>{label}</span>
-      <span style={{ opacity: 0.5, fontSize: 11 }}>{shortcut}</span>
+      {!touch && <span style={{ opacity: 0.5, fontSize: 11 }}>{shortcut}</span>}
     </div>
   );
 }

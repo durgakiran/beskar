@@ -51,6 +51,7 @@ import type {
 } from './types.js';
 import type { CollaborationCheckpointSource, MutationFence, ProjectionTarget } from './durability/types.js';
 import { safeAwarenessEntries } from './collaboration/awareness.js';
+import { TouchNavigation } from './touch-navigation.js';
 
 export type ConnectorPreset = 'line' | 'arrow' | 'double-arrow';
 export type ArrowheadStyle = 'none' | 'arrow';
@@ -273,6 +274,7 @@ export class GlideboardController {
   readonly remoteTextEditingShapeIdsSignal = signal<ReadonlySet<string>>(new Set());
   readonly collaborationTextVersionSignal = signal(0);
   readonly isCanvasDraggingRef = { current: false };
+  readonly touchNavigation: TouchNavigation;
   readonly activePointerIdRef = { current: null as number | null };
   readonly deferredToolRestoreRef = { current: null as string | null };
   readonly recoverableTextDraftSignal = signal<RecoverableTextDraft | null>(null);
@@ -343,6 +345,7 @@ export class GlideboardController {
         : undefined,
       options.assetResolutionContext,
     );
+    this.touchNavigation = new TouchNavigation(this.editor.camera, () => this.canvasElement);
     this.editor.activeStyles.value = { ...this.editor.activeStyles.peek(), ...loadCreationStyles() };
     this.toolServer = createCanvasToolServer(this.editor);
     for (const source of [this.editor.currentToolId, this.editor.getSelectionSignal(),

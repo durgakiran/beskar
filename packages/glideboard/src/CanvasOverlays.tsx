@@ -108,136 +108,80 @@ export function getCursorForHandle(handleId: string, editor?: GlideEditor): stri
   return map[handleId] || 'default';
 }
 
-export function getHandleAtPagePoint(editor: GlideEditor, pageX: number, pageY: number): string | null {
+interface HandlePoint { readonly id: string; readonly point: { x: number; y: number } }
+
+/** Half of the area that takes a press on a handle, in screen pixels. A fingertip covers about 44 pixels. */
+const HANDLE_RADIUS = 8;
+const TOUCH_HANDLE_RADIUS = 22;
+
+/**
+ * The handle under a press. A finger gets a wider area, but never so wide
+ * that a small shape can only be resized and no longer moved.
+ */
+export function getHandleAtPagePoint(editor: GlideEditor, pageX: number, pageY: number, touch = false): string | null {
   const selData = getSelectionData(editor);
   if (!selData || selData.boxes.length === 0) return null;
 
   const { boxes, shapes } = selData;
-  const camera = editor.camera.signal.value;
-  const zoom = camera.z;
+  const zoom = editor.camera.signal.value.z;
+  const nearest = (handles: readonly HandlePoint[], radius: number): string | null => {
+    let found: string | null = null;
+    let closest = radius;
+    for (const { id, point } of handles) {
+      const distance = Math.hypot(pageX - point.x, pageY - point.y) * zoom;
+      if (distance > closest || (distance === closest && found)) continue;
+      found = id;
+      closest = distance;
+    }
+    return found;
+  };
+  const radius = touch ? TOUCH_HANDLE_RADIUS : HANDLE_RADIUS;
 
   const single = shapes.length === 1 ? shapes[0] : undefined;
   if (single?.type === 'arrow' || single?.type === 'line') {
     const { start, end } = getEndpointPositions(editor, single as ArrowShape | LineShape);
-
-    // Start handle
-    const distStart = Math.hypot((pageX - start.x) * zoom, (pageY - start.y) * zoom);
-    if (distStart <= 8) return 'start';
-
-    // End handle
-    const distEnd = Math.hypot((pageX - end.x) * zoom, (pageY - end.y) * zoom);
-    if (distEnd <= 8) return 'end';
-
-    if (single.type === 'line') return null;
+    const length = Math.hypot(end.x - start.x, end.y - start.y) * zoom;
+    const reach = touch ? Math.max(HANDLE_RADIUS, Math.min(radius, length / 4)) : radius;
+    const endpoint = nearest([{ id: 'start', point: start }, { id: 'end', point: end }], reach);
+    if (endpoint || single.type === 'line') return endpoint;
     const arrow = single as ArrowShape;
     if (isOverConnectorLabel(editor, arrow, { x: pageX, y: pageY })) return 'connector-label';
-    if (arrow.props.routeStyle === 'ortho') {
-      return getOrthoHandles(editor, arrow).find(({ point }) =>
-        Math.hypot(pageX - point.x, pageY - point.y) * zoom <= 8,
-      )?.id ?? null;
-    }
+    if (arrow.props.routeStyle === 'ortho') return nearest(getOrthoHandles(editor, arrow), reach);
     const bendPoint = getArrowBendHandlePoint(editor, arrow);
-    if (bendPoint) {
-      const distBend = Math.hypot((pageX - bendPoint.x) * zoom, (pageY - bendPoint.y) * zoom);
-      if (distBend <= 8) return 'bend';
-    }
-    return null;
+    return bendPoint ? nearest([{ id: 'bend', point: bendPoint }], reach) : null;
   }
 
-  if (shapes.length === 1) {
-    const shape = shapes[0]!;
-    const util = editor.getShapeUtil(shape.type);
-    const bounds = util.getGeometry(shape as any).getBounds();
-    const centerX = bounds.minX + bounds.w / 2;
-    const centerY = bounds.minY + bounds.h / 2;
-    const supportedHandles = util.getResizeHandles(shape as any);
-    const allHandles: { id: ResizeHandle; point: { x: number; y: number } }[] = [
-      { id: 'nw', point: { x: bounds.minX, y: bounds.minY } },
-      { id: 'n', point: { x: centerX, y: bounds.minY } },
-      { id: 'ne', point: { x: bounds.maxX, y: bounds.minY } },
-      { id: 'e', point: { x: bounds.maxX, y: centerY } },
-      { id: 'se', point: { x: bounds.maxX, y: bounds.maxY } },
-      { id: 's', point: { x: centerX, y: bounds.maxY } },
-      { id: 'sw', point: { x: bounds.minX, y: bounds.maxY } },
-      { id: 'w', point: { x: bounds.minX, y: centerY } },
-    ];
-    const handles = allHandles.filter(handle => supportedHandles.includes(handle.id));
-    if (!util.hideRotateHandle(shape as any)) {
-      const rotatePoint = editor.localToPage(shape.id as any, {
-        x: centerX,
-        y: bounds.minY - ROTATION_HANDLE_OFFSET / zoom,
-      });
-      if (Math.hypot((pageX - rotatePoint.x) * zoom, (pageY - rotatePoint.y) * zoom) <= 8) return 'rotate';
-    }
-    if (!util.hideResizeHandles(shape as any)) {
-      for (const handle of handles) {
-        const point = editor.localToPage(shape.id as any, handle.point);
-        if (Math.hypot((pageX - point.x) * zoom, (pageY - point.y) * zoom) <= 8) return handle.id;
-      }
-    }
-    return null;
-  }
-
-  const minX = Math.min(...boxes.map(box => box.minX));
-  const minY = Math.min(...boxes.map(box => box.minY));
-  const maxX = Math.max(...boxes.map(box => box.maxX));
-  const maxY = Math.max(...boxes.map(box => box.maxY));
-  const width = maxX - minX;
-  const height = maxY - minY;
-  const cx = minX + width / 2;
-  const cy = minY + height / 2;
-  const rotation = 0;
-
-  const getRotatedPoint = (px: number, py: number) => {
-    if (boxes.length !== 1 || rotation === 0) {
-      return { x: px, y: py };
-    }
-    const dx = px - cx;
-    const dy = py - cy;
-    const cos = Math.cos(rotation);
-    const sin = Math.sin(rotation);
-    return {
-      x: cx + dx * cos - dy * sin,
-      y: cy + dx * sin + dy * cos,
-    };
+  const shape = shapes.length === 1 ? shapes[0]! : null;
+  const bounds = shape ? editor.getShapeUtil(shape.type).getGeometry(shape as any).getBounds() : {
+    minX: Math.min(...boxes.map(box => box.minX)), minY: Math.min(...boxes.map(box => box.minY)),
+    maxX: Math.max(...boxes.map(box => box.maxX)), maxY: Math.max(...boxes.map(box => box.maxY)),
   };
+  const util = shape && editor.getShapeUtil(shape.type);
+  const toPage = (x: number, y: number) => shape ? editor.localToPage(shape.id as any, { x, y }) : { x, y };
+  const centerX = (bounds.minX + bounds.maxX) / 2;
+  const centerY = (bounds.minY + bounds.maxY) / 2;
+  const { x, y } = shape ? editor.pageToLocal(shape.id as any, { x: pageX, y: pageY }) : { x: pageX, y: pageY };
+  const inside = x > bounds.minX && x < bounds.maxX && y > bounds.minY && y < bounds.maxY;
+  const side = Math.min(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) * zoom;
+  const reach = touch && inside ? Math.max(HANDLE_RADIUS, Math.min(radius, side / 4)) : radius;
 
-  // Rotate handle
-  let showRotate = true;
-  let showResize = true;
-  if (boxes.length === 1) {
-    const util = editor.getShapeUtil(shapes[0]!.type);
-    showRotate = !util.hideRotateHandle(shapes[0] as any);
-    showResize = !util.hideResizeHandles(shapes[0] as any);
-  }
+  const canRotate = shape ? !util!.hideRotateHandle(shape as any) : boxes.length === 1;
+  const canResize = !util?.hideResizeHandles(shape as any);
+  const rotate = { id: 'rotate', point: toPage(centerX, bounds.minY - ROTATION_HANDLE_OFFSET / zoom) };
+  const supported = shape ? util!.getResizeHandles(shape as any) : null;
+  const resize = canResize ? [
+    { id: 'nw', point: toPage(bounds.minX, bounds.minY) },
+    { id: 'n', point: toPage(centerX, bounds.minY) },
+    { id: 'ne', point: toPage(bounds.maxX, bounds.minY) },
+    { id: 'e', point: toPage(bounds.maxX, centerY) },
+    { id: 'se', point: toPage(bounds.maxX, bounds.maxY) },
+    { id: 's', point: toPage(centerX, bounds.maxY) },
+    { id: 'sw', point: toPage(bounds.minX, bounds.maxY) },
+    { id: 'w', point: toPage(bounds.minX, centerY) },
+  ].filter(handle => !supported || supported.includes(handle.id as ResizeHandle)) : [];
 
-  if (showRotate && boxes.length === 1) {
-    const rotateWorld = getRotatedPoint(cx, minY - ROTATION_HANDLE_OFFSET / zoom);
-    const distRotate = Math.hypot((pageX - rotateWorld.x) * zoom, (pageY - rotateWorld.y) * zoom);
-    if (distRotate <= 8) return 'rotate';
-  }
-
-  // Resize handles
-  if (showResize) {
-    const handles: { id: ResizeHandle; px: number; py: number }[] = [
-      { id: 'nw', px: minX, py: minY },
-      { id: 'n', px: cx, py: minY },
-      { id: 'ne', px: maxX, py: minY },
-      { id: 'e', px: maxX, py: minY + height / 2 },
-      { id: 'se', px: maxX, py: maxY },
-      { id: 's', px: cx, py: maxY },
-      { id: 'sw', px: minX, py: maxY },
-      { id: 'w', px: minX, py: minY + height / 2 },
-    ];
-
-    for (const h of handles) {
-      const rotated = getRotatedPoint(h.px, h.py);
-      const dist = Math.hypot((pageX - rotated.x) * zoom, (pageY - rotated.y) * zoom);
-      if (dist <= 8) return h.id;
-    }
-  }
-
-  return null;
+  // The rotate handle sits close to the top one. Whichever is nearer to the press takes it.
+  return nearest(canRotate ? [rotate, ...resize] : resize, reach);
 }
 
 function isOverConnectorLabel(editor: GlideEditor, arrow: ArrowShape, point: { x: number; y: number }): boolean {

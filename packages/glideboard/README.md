@@ -142,6 +142,7 @@ You cannot currently *remove* shapes/tools from the default set through `Glidebo
 
 - `readOnly` — disables mutation while still rendering the current document.
 - `toolbarLayout` — `'split'` (default: separate drawing/action toolbars) or `'vertical'`.
+- `menuClipboard` — replaces Copy and Paste in the board's menu, for a host with its own clipboard.
 - `pendingSaveOnUnmount` — `'flush'` or `'cancel'` a dirty standalone (non-collaborative) snapshot when the component unmounts.
 - `assetResolutionContext` — immutable coordinates used for historical rendering / portable export, distinct from live asset resolution.
 

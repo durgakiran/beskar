@@ -261,7 +261,7 @@ export interface GlideboardAssetPlacementState {
 export type GlideboardToolbarLayout = 'split' | 'vertical';
 
 export type GlideboardStrokeEndReason = 'pointerup' | 'pointercancel' | 'lostpointercapture'
-  | 'window-blur' | 'unmount' | 'escape' | 'read-only' | 'tool-change' | 'preview-ended' | 'pen-takeover';
+  | 'window-blur' | 'unmount' | 'escape' | 'read-only' | 'tool-change' | 'preview-ended' | 'pen-takeover' | 'touch-gesture';
 
 export type GlideboardDiagnosticPointerType = 'mouse' | 'pen' | 'touch' | 'unknown';
 
@@ -340,6 +340,12 @@ export interface GlideboardShapeLibrary {
   readonly entries: readonly GlideboardShapeLibraryEntry[];
 }
 
+export interface GlideboardMenuClipboard {
+  copy(shapeIds: readonly ShapeId[]): void;
+  /** The point is where the menu opened, on the page. */
+  paste(point: { x: number; y: number }): void;
+}
+
 export interface GlideboardProps {
   /** Changing this value starts a new, isolated board session. */
   sessionKey?: string;
@@ -354,6 +360,8 @@ export interface GlideboardProps {
   readOnly?: boolean;
   /** Toolbar arrangement. Defaults to split drawing and action toolbars. */
   toolbarLayout?: GlideboardToolbarLayout;
+  /** Replaces copy and paste in the board's menu, for a host with its own clipboard. */
+  menuClipboard?: GlideboardMenuClipboard;
   /** Optional searchable catalog shown by the Assets toolbar panel. */
   assetLibraryProvider?: AssetLibraryProvider;
   /** Optional host-supplied shape libraries. Changes do not start a new board session. */
