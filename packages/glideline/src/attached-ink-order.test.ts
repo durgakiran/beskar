@@ -81,3 +81,13 @@ describe('ink on a picture', () => {
     expect(ink().map(points)).toEqual([3]);
   });
 });
+
+it('exports a full page without reading every shape once per stroke', () => {
+  write(200);
+  const read = vi.spyOn(editor, 'getShape');
+  const svg = editor.exportToSvg([page]);
+  // Each stroke costs a fixed number of reads, however many strokes there are.
+  expect(read.mock.calls.length).toBeLessThan(200 * 40);
+  const paths = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('path');
+  expect(paths.length).toBe(200);
+});

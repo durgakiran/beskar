@@ -93,6 +93,24 @@ describe('Canvas asset cursor policy', () => {
   });
 });
 
+it('covers the shapes with one surface only while the pen is active', async () => {
+  const controller = new GlideboardController({ sessionKey: 'drawing-surface' });
+  try {
+    const { canvas } = setupCanvas(controller);
+    const surface = () => canvas.querySelector('[data-glideboard-role="drawing-surface"]');
+    expect(surface()).toBeNull();
+    act(() => controller.setCurrentTool('draw'));
+    fireEvent.pointerDown(surface()!, { pointerId: 1, pointerType: 'pen', button: 0, pressure: 0.5, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(surface()!, { pointerId: 1, pointerType: 'pen', buttons: 1, pressure: 0.5, clientX: 140, clientY: 120 });
+    fireEvent.pointerUp(surface()!, { pointerId: 1, pointerType: 'pen', button: 0, clientX: 140, clientY: 120 });
+    expect(controller.editor.getShapes().map(shape => shape.type)).toEqual(['freehand']);
+    act(() => controller.setCurrentTool('select'));
+    expect(surface()).toBeNull();
+  } finally {
+    await controller.dispose();
+  }
+});
+
 describe('stroke diagnostics', () => {
   const pen = { pointerId: 11, pointerType: 'pen', button: 0, pressure: 0.5, clientX: 100, clientY: 100 };
   const touch = { pointerId: 12, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 };

@@ -62,7 +62,7 @@ function stylusTilt(event: Pick<PointerEvent, 'pointerType' | 'tiltX' | 'tiltY'>
   return { tilt: Math.min(1, magnitude / 90), tiltDirection: { x: x / cap, y: y / cap } };
 }
 
-function isFreehandTool(tool: string): boolean {
+function isFreehandTool(tool: string | undefined): boolean {
   return tool === 'draw' || tool === 'pencil' || tool === 'highlighter';
 }
 
@@ -1471,6 +1471,12 @@ export function Canvas({ onStrokeDiagnostics }: { onStrokeDiagnostics?: Glideboa
         {/* One text editor for the active edit session. */}
         {!readOnly && <TextEditingOverlay />}
       </div>
+
+      {/* The browser looks for the element under the pen at every move. Without this
+          surface on top, it checks every stroke on the board each time. */}
+      {!readOnly && isFreehandTool(activeTool) && (
+        <div data-glideboard-role="drawing-surface" style={{ position: 'absolute', inset: 0 }} />
+      )}
 
       {/* 3. Screen overlay — selection handles, marquee, binding preview */}
       {!readOnly && <ImageUploadPreviews />}
