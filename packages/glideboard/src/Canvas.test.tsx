@@ -785,6 +785,29 @@ describe('Canvas text editing overlay', () => {
 });
 
 describe('Canvas viewport rendering', () => {
+  it('leaves the other shapes alone while a stroke is drawn, and updates them when it ends', async () => {
+    const controller = new GlideboardController({ sessionKey: 'still-shapes' });
+    controller.editor.createShape(box('shape:box:still', 300) as never);
+    const { canvas } = setupCanvas(controller);
+    act(() => { controller.editor.camera.setViewportSize(800, 600); });
+    await waitFor(() => expect(canvas.querySelector('[data-shape-id="shape:box:still"]')).not.toBeNull());
+    const geometry = vi.spyOn(controller.editor.getShapeUtil('box'), 'getGeometry');
+    act(() => controller.setCurrentTool('draw'));
+    fireEvent.pointerDown(canvas, { button: 0, buttons: 1, pointerId: 1, clientX: 40, clientY: 400 });
+    geometry.mockClear();
+    for (let x = 50; x <= 90; x += 10) {
+      fireEvent.pointerMove(canvas, { buttons: 1, pointerId: 1, clientX: x, clientY: 400 });
+      await act(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+    }
+    expect(geometry).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { button: 0, pointerId: 1, clientX: 90, clientY: 400 });
+    await waitFor(() => expect(geometry).toHaveBeenCalled());
+
+    act(() => controller.editor.updateShape('shape:box:still' as never, { x: 340 }));
+    await waitFor(() => expect(canvas.querySelector<HTMLElement>('[data-shape-id="shape:box:still"]')?.style.transform)
+      .toContain('340'));
+  });
+
   it('keeps native focused-search typing out of the Canvas editor boundary', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     const controller = new GlideboardController({ sessionKey: 'focused-search-canvas-boundary' });

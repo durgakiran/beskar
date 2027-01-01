@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { computed } from '@preact/signals';
+import { computed, type ReadonlySignal } from '@preact/signals';
 import { LuPen, LuPencil } from 'react-icons/lu';
 import { CanvasTextView } from '@durgakiran/canvas-text-editor/view';
 import type { CanvasRichTextDocument } from '@durgakiran/canvas-text-editor/model';
@@ -127,8 +127,7 @@ function useViewportShapeEntries(
         // A new freehand stroke is already pinned in the shape layer. Its
         // growing bounds do not change which records need to be mounted.
         const sameNewStroke = ids.length === 1 && ids[0] === previousPreviewIds[0]
-          && isFreehandTool(editor.currentToolId.peek()) && !editor.store.has(ids[0]!)
-          && editor.getShape(ids[0] as ShapeId)?.type === 'freehand';
+          && isFreehandTool(editor.currentToolId.peek()) && isDrawingNewStroke(editor, ids);
         previousPreviewIds = ids;
         if (!sameNewStroke) schedule();
       }),
@@ -164,6 +163,30 @@ function Grid() {
     </defs>
     {settings.showGrid ? <rect x="0" y="0" width="100%" height="100%" fill={`url(#${controller.domId('grid-pattern')})`} /> : null}
   </>;
+}
+
+/** Whether the only preview is a stroke being drawn. It changes on every pen move but affects no other shape. */
+function isDrawingNewStroke(editor: GlideEditor, ids: readonly string[] = editor.interactions.changedIds): boolean {
+  const [id] = ids;
+  return ids.length === 1 && id !== undefined && !editor.store.has(id)
+    && editor.getShape(id as ShapeId)?.type === 'freehand';
+}
+
+const settledVersions = new WeakMap<GlideEditor, ReadonlySignal<number>>();
+
+/** The document version, without the changes of a stroke that is still being drawn. */
+function getSettledVersionSignal(editor: GlideEditor): ReadonlySignal<number> {
+  let settled = settledVersions.get(editor);
+  if (!settled) {
+    let last = editor.getDocumentVersionSignal().peek();
+    settled = computed(() => {
+      const version = editor.getDocumentVersionSignal().value;
+      if (!isDrawingNewStroke(editor)) last = version;
+      return last;
+    });
+    settledVersions.set(editor, settled);
+  }
+  return settled;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -207,7 +230,7 @@ const ShapeLayer = memo(({
   // Top-level ink renders from its own record and erase-preview signals.
   // Nested shapes still need ancestor edits, and connectors need rerouting.
   const documentVersion = useSignalValue(isFreehand && inkParent?.['kind'] === 'page'
-    ? undefined : editor.getDocumentVersionSignal());
+    ? undefined : getSettledVersionSignal(editor));
   useSignalValue(controller.collaborationTextVersionSignal);
   const svgRef = useRef<SVGSVGElement>(null);
 

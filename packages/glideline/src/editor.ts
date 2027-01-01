@@ -1018,7 +1018,16 @@ export class GlideEditor {
       const keys = generateRebalancedOrderKeys(siblings.length + 1);
       return keys[keys.length - 1]!;
     }
-    return generateOrderKeysBetween(top, null, 1)[0]!;
+    return generateAppendOrderKey(top);
+  }
+
+  /**
+   * The order key for one new shape above its siblings. When no key is left,
+   * `rebalanced` holds new keys for the siblings, to save with the shape.
+   */
+  allocateIndexAbove(parentId: string): { index: string; rebalanced: ReadonlyMap<ShapeId, string> } {
+    const { keys, rebalanced } = this._allocateOrderKeysAbove(parentId, 1);
+    return { index: keys[0]!, rebalanced };
   }
 
   generateIndicesBetween(
