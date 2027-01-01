@@ -20,7 +20,7 @@ import {
 } from './AssetImportPanel.js';
 import { AssetsPanel, hasAssetDragType, readAssetDragData } from './AssetsPanel.js';
 import type { AssetLibraryProvider } from './asset-library.js';
-import type { GlideboardShapeLibrary, GlideboardStrokeDiagnosticsHandler, GlideboardToolbarLayout } from './types.js';
+import type { GlideboardMenuClipboard, GlideboardShapeLibrary, GlideboardStrokeDiagnosticsHandler, GlideboardToolbarLayout } from './types.js';
 import { ShapeLibraryPicker, ShapeLibraryTrigger } from './ShapeLibraryPicker.js';
 import { useShapeLibraryPlacement } from './ShapeLibraryPlacement.js';
 import { AssetPlacementStatus } from './AssetPlacementStatus.js';
@@ -52,11 +52,13 @@ export function WhiteboardApp({
   assetLibraryProvider,
   shapeLibraryCatalog,
   toolbarLayout = 'split',
+  menuClipboard,
   onStrokeDiagnostics,
 }: {
   assetLibraryProvider?: AssetLibraryProvider;
   shapeLibraryCatalog?: readonly GlideboardShapeLibrary[];
   toolbarLayout?: GlideboardToolbarLayout;
+  menuClipboard?: GlideboardMenuClipboard;
   onStrokeDiagnostics?: GlideboardStrokeDiagnosticsHandler;
 }) {
   const controller = useGlideboardController();
@@ -509,6 +511,8 @@ export function WhiteboardApp({
         eraserSequenceUntil.current = 0;
         libraryPlacement.pointerDown(event);
       }}
+      onPointerUpCapture={libraryPlacement.pointerUp}
+      onPointerCancelCapture={libraryPlacement.pointerUp}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) eraserSequenceUntil.current = 0;
       }}
@@ -799,7 +803,7 @@ export function WhiteboardApp({
         onDismissNotice={dismissImportNotice}
       />
       {!readOnly ? (
-        <ContextMenu position={contextMenuPosition} onClose={() => setContextMenuPosition(null)} />
+        <ContextMenu position={contextMenuPosition} clipboard={menuClipboard} onClose={() => setContextMenuPosition(null)} />
       ) : null}
       <div
         id={controller.domId('statusbar')}

@@ -1361,3 +1361,108 @@ describe('Canvas viewport rendering', () => {
     }
   });
 });
+
+describe('touch gestures', () => {
+  const finger = (pointerId: number, clientX: number, clientY = 200) => ({
+    pointerId, pointerType: 'touch', button: 0, buttons: 1, isPrimary: pointerId === 21, clientX, clientY,
+  });
+  async function pinch(canvas: HTMLElement) {
+    fireEvent.pointerDown(canvas, finger(21, 300));
+    fireEvent.pointerMove(canvas, finger(21, 290));
+    fireEvent.pointerDown(canvas, finger(22, 400));
+    for (let i = 1; i <= 5; i++) {
+      fireEvent.pointerMove(canvas, finger(21, 290 - i * 20));
+      fireEvent.pointerMove(canvas, finger(22, 400 + i * 20));
+      await new Promise(requestAnimationFrame);
+    }
+    fireEvent.pointerUp(canvas, finger(22, 500));
+    fireEvent.pointerMove(canvas, finger(21, 120));
+    fireEvent.pointerUp(canvas, finger(21, 120));
+  }
+
+  it.each(['select', 'hand', 'draw', 'highlighter', 'box', 'ellipse', 'arrow', 'line', 'frame', 'text', 'sticky-note',
+    'eraser', 'partial-eraser', 'area-eraser'])('zooms with two fingers and changes nothing with %s', async tool => {
+    const controller = new GlideboardController({ sessionKey: 'pinch-' + tool });
+    try {
+      const { canvas } = setupCanvas(controller);
+      const { editor } = controller;
+      // Under the first finger, so that a tool could move, erase or edit it.
+      act(() => editor.createShape(box('shape:box:under', 240) as AnyRecord));
+      act(() => editor.updateShape('shape:box:under' as any, { y: 150 }));
+      act(() => controller.setCurrentTool(tool));
+      const before = JSON.stringify(editor.getShapes());
+      await act(() => pinch(canvas));
+      expect(editor.camera.getCamera().z).toBeGreaterThan(1.5);
+      expect(JSON.stringify(editor.getShapes())).toBe(before);
+      expect(editor.getSelectedShapeIds()).toEqual([]);
+      expect(editor.editingShapeId.peek()).toBeNull();
+      expect(editor.currentToolId.peek()).toBe(tool);
+      expect(controller.activePointerIdRef.current).toBeNull();
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('places text when a single finger lifts', async () => {
+    const controller = new GlideboardController({ sessionKey: 'tap-text' });
+    try {
+      const { canvas } = setupCanvas(controller);
+      act(() => controller.setCurrentTool('text'));
+      fireEvent.pointerDown(canvas, finger(21, 300));
+      expect(controller.editor.getShapes()).toHaveLength(0);
+      fireEvent.pointerUp(canvas, finger(21, 300));
+      expect(controller.editor.getShapes().map(shape => shape.type)).toEqual(['text']);
+      expect(controller.editor.editingShapeId.peek()).not.toBeNull();
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('lets fingers zoom, and the Hand move, after the pen', async () => {
+    const controller = new GlideboardController({ sessionKey: 'pen-then-fingers' });
+    try {
+      const { canvas } = setupCanvas(controller);
+      const { editor } = controller;
+      act(() => { controller.penModeSignal.value = true; controller.setCurrentTool('draw'); });
+      await act(() => pinch(canvas));
+      expect(editor.camera.getCamera().z).toBeGreaterThan(1.5);
+      expect(editor.getShapes()).toHaveLength(0);
+      act(() => controller.setCurrentTool('hand'));
+      const { x } = editor.camera.getCamera();
+      fireEvent.pointerDown(canvas, finger(21, 300));
+      fireEvent.pointerMove(canvas, finger(21, 400));
+      fireEvent.pointerUp(canvas, finger(21, 400));
+      expect(editor.camera.getCamera().x).toBeLessThan(x);
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('opens the menu on a long press and keeps the shape selected', async () => {
+    const controller = new GlideboardController({ sessionKey: 'long-press' });
+    vi.useFakeTimers();
+    try {
+      const { canvas } = setupCanvas(controller);
+      const { editor } = controller;
+      act(() => editor.createShape(box('shape:box:held', 240) as AnyRecord));
+      const menu = vi.fn();
+      canvas.addEventListener('contextmenu', menu);
+      fireEvent.pointerDown(canvas, finger(21, 300, 80));
+      fireEvent.pointerMove(canvas, finger(21, 330, 80));
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.pointerUp(canvas, finger(21, 330, 80));
+      expect(menu).not.toHaveBeenCalled();
+      const { x } = editor.getShape('shape:box:held' as any)!;
+      fireEvent.pointerDown(canvas, finger(21, 330, 80));
+      act(() => { vi.advanceTimersByTime(600); });
+      fireEvent.pointerMove(canvas, finger(21, 380, 80));
+      fireEvent.pointerUp(canvas, finger(21, 380, 80));
+      expect(menu).toHaveBeenCalledOnce();
+      expect(editor.getSelectedShapeIds()).toEqual(['shape:box:held']);
+      expect(editor.getShape('shape:box:held' as any)!.x).toBe(x);
+    } finally {
+      vi.useRealTimers();
+      await controller.dispose();
+    }
+  });
+});

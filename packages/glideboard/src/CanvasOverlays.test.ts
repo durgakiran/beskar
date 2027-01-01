@@ -47,6 +47,26 @@ describe('Multi-selection outlines', () => {
   });
 });
 
+it('gives a finger a wider area on handles without covering a small shape', () => {
+  const controller = new GlideboardController({ sessionKey: 'touch-handles' });
+  const { editor } = controller;
+  try {
+    const wide = editor.createShape({ type: 'box', x: 100, y: 100, props: { w: 200, h: 200 } });
+    editor.setSelectedShapeIds([wide]);
+    expect(getHandleAtPagePoint(editor, 315, 312)).toBeNull();
+    expect(getHandleAtPagePoint(editor, 315, 312, true)).toBe('se');
+    expect(getHandleAtPagePoint(editor, 200, 88, true)).toBe('rotate');
+    expect(getHandleAtPagePoint(editor, 200, 96, true)).toBe('n');
+    expect(getHandleAtPagePoint(editor, 200, 200, true)).toBeNull();
+    const small = editor.createShape({ type: 'box', x: 400, y: 100, props: { w: 40, h: 40 } });
+    editor.setSelectedShapeIds([small]);
+    expect(getHandleAtPagePoint(editor, 420, 120, true)).toBeNull();
+    expect(getHandleAtPagePoint(editor, 455, 155, true)).toBe('se');
+  } finally {
+    void controller.dispose();
+  }
+});
+
 describe('Canvas text controls', () => {
   it('exposes the rotation handle for standalone text', () => {
     const controller = new GlideboardController({ sessionKey: 'text-rotation-handle' });

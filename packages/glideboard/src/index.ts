@@ -34,6 +34,7 @@ export type {
   GlideboardPastePortableFragmentOptions,
   GlideboardAssetPlacementConfig,
   GlideboardAssetPlacementState,
+  GlideboardMenuClipboard,
   GlideboardToolbarLayout,
   InitialDocumentDisposition,
   RecoverableTextDraft,
@@ -75,3 +76,4 @@ export type {
 } from './asset-library.js';
 export { createPublishPreview } from './publish-preview.js';
 export type { WhiteboardPublishPreview } from './publish-preview.js';
+export { TouchNavigation } from './touch-navigation.js';

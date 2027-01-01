@@ -31,6 +31,7 @@ function MountedGlideboardSession({
   assetLibraryProvider,
   shapeLibraryCatalog = emptyShapeLibraryCatalog,
   toolbarLayout = 'split',
+  menuClipboard,
   onDocumentChange,
   onStrokeDiagnostics,
   documentChangeDebounceMs = 500,
@@ -152,6 +153,7 @@ function MountedGlideboardSession({
         assetLibraryProvider={assetLibraryProvider}
         shapeLibraryCatalog={shapeLibraryCatalog}
         toolbarLayout={toolbarLayout}
+        menuClipboard={menuClipboard}
         onStrokeDiagnostics={onStrokeDiagnostics ?? (logStrokes ? logStrokeDiagnostics : undefined)}
       />
     </GlideboardProvider>

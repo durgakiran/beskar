@@ -20,6 +20,7 @@ export function useShapeLibraryPlacement(controller: GlideboardController, avail
   const draggedEntry = React.useRef<GlideboardShapeLibraryEntry | null>(null);
   const origin = React.useRef<HTMLElement | null>(null);
   const ghost = React.useRef<HTMLDivElement>(null);
+  const touchId = React.useRef<number | null>(null);
   const [placement, setPlacement] = React.useState<Placement | null>(null);
 
   const cancel = React.useCallback(() => {
@@ -139,7 +140,21 @@ export function useShapeLibraryPlacement(controller: GlideboardController, avail
     if (!point) return;
     event.preventDefault();
     event.stopPropagation();
+    if (event.pointerType === 'touch') {
+      // The finger may be half of a pinch, so the shape waits until it lifts.
+      controller.touchNavigation.down(event);
+      touchId.current = event.pointerId;
+      return;
+    }
     place(point);
+  }
+
+  function pointerUp(event: React.PointerEvent) {
+    if (event.pointerId !== touchId.current) return;
+    touchId.current = null;
+    const point = canvasPoint(event);
+    if (event.type === 'pointerup' && point && request.current?.status === 'armed'
+      && !controller.touchNavigation.owns(event.pointerId)) place(point);
   }
 
   function followPointer(event: React.PointerEvent<HTMLDivElement>) {
@@ -202,7 +217,7 @@ export function useShapeLibraryPlacement(controller: GlideboardController, avail
   ) : null;
 
   return {
-    arm, cancel, beginDrag, endDrag, isShapeDrag, dragOver, drop, pointerDown, keyDown,
+    arm, cancel, beginDrag, endDrag, isShapeDrag, dragOver, drop, pointerDown, pointerUp, keyDown,
     followPointer: active?.status === 'armed' ? followPointer : undefined, overlay,
   };
 }
