@@ -200,6 +200,16 @@ class Drawing extends StateNode {
   }
 
   private _finishStroke(): void {
+    try {
+      this._commitStroke();
+    } finally {
+      // A stroke that cannot be saved must still end. Otherwise the next one
+      // continues it, and the preview grows with everything that is written.
+      this.parent!.transition('idle');
+    }
+  }
+
+  private _commitStroke(): void {
     const surfaceId = this._annotationSurfaceId;
     const parentId = surfaceId && isRasterAnnotationSurface(this.editor.getShape(surfaceId))
       && this.editor.getShapePageId(surfaceId) === this.editor.getActivePageId() ? surfaceId : undefined;
@@ -232,15 +242,18 @@ class Drawing extends StateNode {
         },
       };
       if (parentId) {
-        const index = this.editor.generateIndexAbove(parentId);
+        const { index, rebalanced } = this.editor.allocateIndexAbove(parentId);
         this.editor.executeCommand({
           id: 'shape.attach-ink',
           label: 'Attach Ink to Image',
-          affectedIds: [this._id],
-          execute: tx => tx.update(this._id, record => ({
-            ...record, ...changes, parentId, index,
-            props: { ...(record['props'] as Record<string, unknown>), ...changes.props },
-          })),
+          affectedIds: [this._id, ...rebalanced.keys()],
+          execute: tx => {
+            for (const [id, key] of rebalanced) tx.update(id, record => ({ ...record, index: key }));
+            tx.update(this._id, record => ({
+              ...record, ...changes, parentId, index,
+              props: { ...(record['props'] as Record<string, unknown>), ...changes.props },
+            }));
+          },
         });
       } else {
         this.editor.updateShape(this._id, changes);
@@ -250,8 +263,6 @@ class Drawing extends StateNode {
     // Promote the staged record into the real store as a single atomic,
     // history-recorded transaction under its original id.
     this.editor.recordHistoryPreview('Create Freehand Stroke', new Map([[this._id, null]]));
-
-    this.parent!.transition('idle');
   }
 
   override onExit(): void {

@@ -93,6 +93,24 @@ describe('Canvas asset cursor policy', () => {
   });
 });
 
+it('covers the shapes with one surface only while the pen is active', async () => {
+  const controller = new GlideboardController({ sessionKey: 'drawing-surface' });
+  try {
+    const { canvas } = setupCanvas(controller);
+    const surface = () => canvas.querySelector('[data-glideboard-role="drawing-surface"]');
+    expect(surface()).toBeNull();
+    act(() => controller.setCurrentTool('draw'));
+    fireEvent.pointerDown(surface()!, { pointerId: 1, pointerType: 'pen', button: 0, pressure: 0.5, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(surface()!, { pointerId: 1, pointerType: 'pen', buttons: 1, pressure: 0.5, clientX: 140, clientY: 120 });
+    fireEvent.pointerUp(surface()!, { pointerId: 1, pointerType: 'pen', button: 0, clientX: 140, clientY: 120 });
+    expect(controller.editor.getShapes().map(shape => shape.type)).toEqual(['freehand']);
+    act(() => controller.setCurrentTool('select'));
+    expect(surface()).toBeNull();
+  } finally {
+    await controller.dispose();
+  }
+});
+
 describe('stroke diagnostics', () => {
   const pen = { pointerId: 11, pointerType: 'pen', button: 0, pressure: 0.5, clientX: 100, clientY: 100 };
   const touch = { pointerId: 12, pointerType: 'touch', button: 0, clientX: 200, clientY: 200 };
@@ -785,6 +803,29 @@ describe('Canvas text editing overlay', () => {
 });
 
 describe('Canvas viewport rendering', () => {
+  it('leaves the other shapes alone while a stroke is drawn, and updates them when it ends', async () => {
+    const controller = new GlideboardController({ sessionKey: 'still-shapes' });
+    controller.editor.createShape(box('shape:box:still', 300) as never);
+    const { canvas } = setupCanvas(controller);
+    act(() => { controller.editor.camera.setViewportSize(800, 600); });
+    await waitFor(() => expect(canvas.querySelector('[data-shape-id="shape:box:still"]')).not.toBeNull());
+    const geometry = vi.spyOn(controller.editor.getShapeUtil('box'), 'getGeometry');
+    act(() => controller.setCurrentTool('draw'));
+    fireEvent.pointerDown(canvas, { button: 0, buttons: 1, pointerId: 1, clientX: 40, clientY: 400 });
+    geometry.mockClear();
+    for (let x = 50; x <= 90; x += 10) {
+      fireEvent.pointerMove(canvas, { buttons: 1, pointerId: 1, clientX: x, clientY: 400 });
+      await act(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+    }
+    expect(geometry).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, { button: 0, pointerId: 1, clientX: 90, clientY: 400 });
+    await waitFor(() => expect(geometry).toHaveBeenCalled());
+
+    act(() => controller.editor.updateShape('shape:box:still' as never, { x: 340 }));
+    await waitFor(() => expect(canvas.querySelector<HTMLElement>('[data-shape-id="shape:box:still"]')?.style.transform)
+      .toContain('340'));
+  });
+
   it('keeps native focused-search typing out of the Canvas editor boundary', () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
     const controller = new GlideboardController({ sessionKey: 'focused-search-canvas-boundary' });

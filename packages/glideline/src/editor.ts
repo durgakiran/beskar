@@ -1018,7 +1018,16 @@ export class GlideEditor {
       const keys = generateRebalancedOrderKeys(siblings.length + 1);
       return keys[keys.length - 1]!;
     }
-    return generateOrderKeysBetween(top, null, 1)[0]!;
+    return generateAppendOrderKey(top);
+  }
+
+  /**
+   * The order key for one new shape above its siblings. When no key is left,
+   * `rebalanced` holds new keys for the siblings, to save with the shape.
+   */
+  allocateIndexAbove(parentId: string): { index: string; rebalanced: ReadonlyMap<ShapeId, string> } {
+    const { keys, rebalanced } = this._allocateOrderKeysAbove(parentId, 1);
+    return { index: keys[0]!, rebalanced };
   }
 
   generateIndicesBetween(
@@ -1040,6 +1049,18 @@ export class GlideEditor {
     for (const id of ids) {
       const shape = this.getShape(id);
       if (shape) result.push(shape);
+    }
+    return result;
+  }
+
+  /** One pass over the document, for walks that would otherwise scan every shape once per shape. */
+  private _getChildIdsByParent(): ReadonlyMap<string, readonly ShapeId[]> {
+    const result = new Map<string, ShapeId[]>();
+    for (const shape of this._getAllShapes()) {
+      const parentId = getShapeOrderParentId(shape);
+      const ids = result.get(parentId);
+      if (ids) ids.push(shape.id as ShapeId);
+      else result.set(parentId, [shape.id as ShapeId]);
     }
     return result;
   }
@@ -2944,11 +2965,12 @@ export class GlideEditor {
   // ── Export ─────────────────────────────────────────────────
 
   exportToSvg(shapeIds: ShapeId[]): string {
+    const childIds = this._getChildIdsByParent();
     const expanded = new Set<ShapeId>();
     const visit = (id: ShapeId) => {
       if (expanded.has(id)) return;
       expanded.add(id);
-      this.getChildren(id).forEach(child => visit(child.id as ShapeId));
+      childIds.get(id)?.forEach(visit);
     };
     shapeIds.forEach(visit);
     const shapes = this.sortShapesByCanonicalOrder([...expanded]
@@ -2963,6 +2985,7 @@ export class GlideEditor {
     options: PortableSvgExportOptions,
   ): Promise<string> {
     await loadBoardFonts();
+    const childIds = this._getChildIdsByParent();
     const assets = new Map<string, GlideAsset>();
     const visit = (id: ShapeId) => {
       const shape = this.getShape(id);
@@ -2975,7 +2998,7 @@ export class GlideEditor {
           assets.set(assetId, asset as unknown as GlideAsset);
         }
       }
-      this.getChildren(id).forEach(child => visit(child.id as ShapeId));
+      childIds.get(id)?.forEach(visit);
     };
     shapeIds.forEach(visit);
 
