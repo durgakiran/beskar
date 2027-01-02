@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { getOrthoRouteMenu, type ArrowShape, type OrthoRoutePoint, type ShapeId } from '@durgakiran/glideline';
 import { useGlideboardController } from './GlideboardContext.js';
+import { findShortcut, shortcutText, type GlideboardShortcutId } from './shortcuts.js';
 import { wbTheme } from './theme.js';
 import type { GlideboardMenuClipboard } from './types.js';
 
@@ -110,44 +111,44 @@ export function ContextMenu({ position, onClose, clipboard }: ContextMenuProps) 
     >
       {routeMenu && (routeMenu.add || routeMenu.remove !== undefined || routeMenu.canReset) && (
         <>
-          {routeMenu.add && <MenuItem label="Add waypoint" shortcut="" disabled={false}
+          {routeMenu.add && <MenuItem label="Add waypoint" disabled={false}
             onClick={() => editRoute('Add Connector Waypoint', routeMenu.add!)} />}
-          {routeMenu.remove !== undefined && <MenuItem label="Remove waypoint" shortcut="" disabled={false}
+          {routeMenu.remove !== undefined && <MenuItem label="Remove waypoint" disabled={false}
             onClick={() => editRoute('Remove Connector Waypoint', routeMenu.remove ?? null)} />}
-          {routeMenu.canReset && <MenuItem label="Reset route" shortcut="" disabled={false}
+          {routeMenu.canReset && <MenuItem label="Reset route" disabled={false}
             onClick={() => editRoute('Reset Connector Route', null)} />}
           <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
         </>
       )}
-      <MenuItem label="Copy" shortcut="Cmd+C" disabled={!hasSelection} onClick={() => {
+      <MenuItem label="Copy" shortcut="copy" disabled={!hasSelection} onClick={() => {
         if (clipboard) clipboard.copy(selectedIds as ShapeId[]);
         else editor.copy(selectedIds);
         onClose();
       }} />
-      <MenuItem label="Paste" shortcut="Cmd+V" disabled={false} onClick={handlePaste} />
-      <MenuItem label="Duplicate" shortcut="Cmd+D" disabled={!hasSelection} onClick={() => { editor.duplicateShapes(selectedIds, { x: 20, y: 20 }); onClose(); }} />
+      <MenuItem label="Paste" shortcut="paste" disabled={false} onClick={handlePaste} />
+      <MenuItem label="Duplicate" shortcut="duplicate" disabled={!hasSelection} onClick={() => { editor.duplicateShapes(selectedIds, { x: 20, y: 20 }); onClose(); }} />
       <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
-      {canGroup && <MenuItem label="Group" shortcut="Cmd+G" disabled={false} onClick={() => { editor.groupShapes(selectedIds); onClose(); }} />}
-      {allGroups && !locked && <MenuItem label="Ungroup" shortcut="Cmd+Shift+G" disabled={false} onClick={() => { editor.ungroupShapes(selectedIds); onClose(); }} />}
-      {allFrames && !locked && <MenuItem label="Remove Frame, Keep Content" shortcut="" disabled={false} onClick={() => { editor.removeFramesKeepContent(selectedIds); onClose(); }} />}
-      <MenuItem label={allLocked ? 'Unlock' : 'Lock'} shortcut="Cmd+L" disabled={!hasSelection} onClick={() => { editor.setLocked(selectedIds, !allLocked); onClose(); }} />
-      <MenuItem label={allHidden ? 'Show' : 'Hide'} shortcut="Cmd+Shift+H" disabled={!hasSelection} onClick={() => { editor.setHidden(selectedIds, !allHidden); onClose(); }} />
+      {canGroup && <MenuItem label="Group" shortcut="group" disabled={false} onClick={() => { editor.groupShapes(selectedIds); onClose(); }} />}
+      {allGroups && !locked && <MenuItem label="Ungroup" shortcut="ungroup" disabled={false} onClick={() => { editor.ungroupShapes(selectedIds); onClose(); }} />}
+      {allFrames && !locked && <MenuItem label="Remove Frame, Keep Content" disabled={false} onClick={() => { editor.removeFramesKeepContent(selectedIds); onClose(); }} />}
+      <MenuItem label={allLocked ? 'Unlock' : 'Lock'} shortcut="lock" disabled={!hasSelection} onClick={() => { editor.setLocked(selectedIds, !allLocked); onClose(); }} />
+      <MenuItem label={allHidden ? 'Show' : 'Hide'} shortcut="hide" disabled={!hasSelection} onClick={() => { editor.setHidden(selectedIds, !allHidden); onClose(); }} />
       <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
-      <MenuItem label="Bring to front" shortcut="Cmd+Shift+]" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'front'); onClose(); }} />
-      <MenuItem label="Bring forward" shortcut="Cmd+]" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'forward'); onClose(); }} />
-      <MenuItem label="Send backward" shortcut="Cmd+[" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'backward'); onClose(); }} />
-      <MenuItem label="Send to back" shortcut="Cmd+Shift+[" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'back'); onClose(); }} />
+      <MenuItem label="Bring to front" shortcut="front" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'front'); onClose(); }} />
+      <MenuItem label="Bring forward" shortcut="forward" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'forward'); onClose(); }} />
+      <MenuItem label="Send backward" shortcut="backward" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'backward'); onClose(); }} />
+      <MenuItem label="Send to back" shortcut="back" disabled={!hasSelection} onClick={() => { editor.reorderShapes(selectedIds, 'back'); onClose(); }} />
       {!locked && hasSelection && <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />}
-      {!locked && transformRootCount >= 2 && <MenuItem label="Align left" shortcut="" disabled={false} onClick={() => { editor.alignShapes(selectedIds, 'left'); onClose(); }} />}
-      {!locked && transformRootCount >= 2 && <MenuItem label="Align top" shortcut="" disabled={false} onClick={() => { editor.alignShapes(selectedIds, 'top'); onClose(); }} />}
-      {!locked && transformRootCount >= 3 && <MenuItem label="Distribute horizontally" shortcut="" disabled={false} onClick={() => { editor.distributeShapes(selectedIds, 'horizontal'); onClose(); }} />}
-      {!locked && transformRootCount >= 3 && <MenuItem label="Distribute vertically" shortcut="" disabled={false} onClick={() => { editor.distributeShapes(selectedIds, 'vertical'); onClose(); }} />}
-      {!locked && hasSelection && <MenuItem label="Flip horizontally" shortcut="" disabled={false} onClick={() => { editor.flipShapes(selectedIds, 'horizontal'); onClose(); }} />}
-      {!locked && hasSelection && <MenuItem label="Flip vertically" shortcut="" disabled={false} onClick={() => { editor.flipShapes(selectedIds, 'vertical'); onClose(); }} />}
+      {!locked && transformRootCount >= 2 && <MenuItem label="Align left" disabled={false} onClick={() => { editor.alignShapes(selectedIds, 'left'); onClose(); }} />}
+      {!locked && transformRootCount >= 2 && <MenuItem label="Align top" disabled={false} onClick={() => { editor.alignShapes(selectedIds, 'top'); onClose(); }} />}
+      {!locked && transformRootCount >= 3 && <MenuItem label="Distribute horizontally" disabled={false} onClick={() => { editor.distributeShapes(selectedIds, 'horizontal'); onClose(); }} />}
+      {!locked && transformRootCount >= 3 && <MenuItem label="Distribute vertically" disabled={false} onClick={() => { editor.distributeShapes(selectedIds, 'vertical'); onClose(); }} />}
+      {!locked && hasSelection && <MenuItem label="Flip horizontally" disabled={false} onClick={() => { editor.flipShapes(selectedIds, 'horizontal'); onClose(); }} />}
+      {!locked && hasSelection && <MenuItem label="Flip vertically" disabled={false} onClick={() => { editor.flipShapes(selectedIds, 'vertical'); onClose(); }} />}
       <div style={{ height: 1, background: wbTheme.border, margin: '6px 0' }} />
       <MenuItem
         label="Delete"
-        shortcut="Backspace"
+        shortcut="delete"
         disabled={!hasSelection}
         color={wbTheme.dangerText}
         onClick={() => {
@@ -167,7 +168,7 @@ function MenuItem({
   color,
 }: {
   label: string;
-  shortcut: string;
+  shortcut?: GlideboardShortcutId;
   disabled: boolean;
   onClick: () => void;
   color?: string;
@@ -194,7 +195,7 @@ function MenuItem({
       }}
     >
       <span>{label}</span>
-      {!touch && <span style={{ opacity: 0.5, fontSize: 11 }}>{shortcut}</span>}
+      {!touch && shortcut && <span style={{ opacity: 0.5, fontSize: 11, marginLeft: 24 }}>{shortcutText(findShortcut(shortcut))}</span>}
     </div>
   );
 }

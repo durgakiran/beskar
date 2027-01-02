@@ -38,6 +38,7 @@ import {
 } from 'react-icons/lu';
 import { useGlideboardController } from './GlideboardContext.js';
 import type { ConnectorPreset } from './GlideboardController.js';
+import { withShortcut, type GlideboardShortcutId } from './shortcuts.js';
 import { wbTheme } from './theme.js';
 import { useSignalValue } from './useSignalValue.js';
 import { useSelectedShapes } from './hooks/useSelectedShapes.js';
@@ -46,7 +47,7 @@ import type { GlideboardToolbarLayout } from './types.js';
 interface ToolDef {
   id: string;
   label: string;
-  shortcut?: string;
+  shortcut?: GlideboardShortcutId;
   icon: React.ComponentType<any>;
 }
 
@@ -90,17 +91,17 @@ function EraserIcon({ partial = false, area = false }: { partial?: boolean; area
 }
 
 const ERASER_MODES = [
-  { id: 'eraser', label: 'All elements', shortcut: 'X' },
-  { id: 'whole-stroke-eraser', label: 'Whole stroke', shortcut: 'X1' },
-  { id: 'partial-eraser', label: 'Partial stroke', shortcut: 'X2' },
-  { id: 'area-eraser', label: 'Erase area', shortcut: 'X3' },
+  { id: 'eraser', label: 'All elements', shortcut: 'eraser' },
+  { id: 'whole-stroke-eraser', label: 'Whole stroke', shortcut: 'whole-stroke-eraser' },
+  { id: 'partial-eraser', label: 'Partial stroke', shortcut: 'partial-eraser' },
+  { id: 'area-eraser', label: 'Erase area', shortcut: 'area-eraser' },
 ] as const;
 const ERASER_PICKER_WIDTH = 144;
 const ERASER_PICKER_HEIGHT = 42;
 
 const SHAPE_TOOLS: ToolDef[] = [
-  { id: 'box', label: 'Rectangle', shortcut: 'R', icon: FiSquare },
-  { id: 'ellipse', label: 'Ellipse', shortcut: 'E', icon: FiCircle },
+  { id: 'box', label: 'Rectangle', shortcut: 'box', icon: FiSquare },
+  { id: 'ellipse', label: 'Ellipse', shortcut: 'ellipse', icon: FiCircle },
   { id: 'triangle', label: 'Triangle', icon: FiTriangle },
   { id: 'diamond', label: 'Diamond', icon: LuDiamond },
   { id: 'hexagon', label: 'Hexagon', icon: FiHexagon },
@@ -112,29 +113,29 @@ const SHAPE_TOOLS: ToolDef[] = [
   { id: 'cylinder', label: 'Cylinder', icon: LuDatabase },
   { id: 'note', label: 'Note', icon: LuStickyNote },
   { id: 'callout', label: 'Callout', icon: LuMessageSquare },
-  { id: 'line', label: 'Line', icon: FiMinus },
+  { id: 'line', label: 'Line', shortcut: 'line', icon: FiMinus },
 ];
 
 const SHAPE_TOOL_IDS = new Set(SHAPE_TOOLS.map(tool => tool.id));
 
 const ARROW_TOOLS: Array<ToolDef & { preset: ConnectorPreset }> = [
-  { id: 'connector-line', label: 'Plain Connector', shortcut: 'A', icon: PlainConnectorIcon, preset: 'line' },
+  { id: 'connector-line', label: 'Plain Connector', icon: PlainConnectorIcon, preset: 'line' },
   { id: 'connector-arrow', label: 'Arrow', icon: FiArrowRight, preset: 'arrow' },
   { id: 'connector-double-arrow', label: 'Double Arrow', icon: DoubleArrowIcon, preset: 'double-arrow' },
 ];
 
 const TOOLS: ToolDef[] = [
-  { id: 'select', label: 'Select', shortcut: 'V', icon: FiMousePointer },
-  { id: 'hand', label: 'Hand', shortcut: 'H', icon: LuHand },
-  { id: 'shape-picker', label: 'Shapes', shortcut: 'R', icon: FiSquare },
-  { id: 'text', label: 'Text', shortcut: 'T', icon: FiType },
-  { id: 'sticky-note', label: 'Sticky', shortcut: 'S', icon: LuStickyNote },
-  { id: 'frame', label: 'Frame', shortcut: 'F', icon: FiLayout },
-  { id: 'draw', label: 'Draw', shortcut: 'D', icon: LuPen },
-  { id: 'pencil', label: 'Pencil', shortcut: 'P', icon: LuPencil },
-  { id: 'highlighter', label: 'Highlighter', shortcut: 'M', icon: LuHighlighter },
-  { id: 'eraser', label: 'Eraser', shortcut: 'X', icon: LuEraser },
-  { id: 'arrow-picker', label: 'Arrow', shortcut: 'A', icon: FiArrowRight },
+  { id: 'select', label: 'Select', shortcut: 'select', icon: FiMousePointer },
+  { id: 'hand', label: 'Hand', shortcut: 'hand', icon: LuHand },
+  { id: 'shape-picker', label: 'Shapes', icon: FiSquare },
+  { id: 'text', label: 'Text', shortcut: 'text', icon: FiType },
+  { id: 'sticky-note', label: 'Sticky', shortcut: 'sticky-note', icon: LuStickyNote },
+  { id: 'frame', label: 'Frame', shortcut: 'frame', icon: FiLayout },
+  { id: 'draw', label: 'Draw', shortcut: 'draw', icon: LuPen },
+  { id: 'pencil', label: 'Pencil', shortcut: 'pencil', icon: LuPencil },
+  { id: 'highlighter', label: 'Highlighter', shortcut: 'highlighter', icon: LuHighlighter },
+  { id: 'eraser', label: 'Eraser', shortcut: 'eraser', icon: LuEraser },
+  { id: 'arrow-picker', label: 'Arrow', icon: FiArrowRight },
 ];
 
 export function creationShapeType(tool: string): string | null {
@@ -226,7 +227,7 @@ function ToolButton({ tool, active, disabled = false, onClick }: {
       id={controller.domId(`tool-${tool.id}`)}
       data-glideboard-tool={tool.id}
       aria-label={tool.label}
-      title={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
+      title={tool.shortcut ? withShortcut(tool.label, tool.shortcut) : tool.label}
       disabled={disabled}
       onClick={onClick}
       style={{
@@ -265,7 +266,7 @@ function ShapePickerButton({
         data-glideboard-control="shape-picker"
         aria-label="Shapes"
         aria-expanded={isOpen}
-        title={`Shapes (${currentShapeTool.label})`}
+        title={currentShapeTool.shortcut ? withShortcut(`Shapes: ${currentShapeTool.label}`, currentShapeTool.shortcut) : `Shapes: ${currentShapeTool.label}`}
         onClick={onToggle}
         style={{
           ...buttonStyle,
@@ -304,7 +305,7 @@ function ShapePickerButton({
                 key={tool.id}
                 id={controller.domId(`shape-option-${tool.id}`)}
                 data-glideboard-shape-option={tool.id}
-                title={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
+                title={tool.shortcut ? withShortcut(tool.label, tool.shortcut) : tool.label}
                 aria-label={tool.label}
                 onClick={() => onSelectShape(tool.id)}
                 style={{
@@ -346,7 +347,7 @@ function ArrowPickerButton({
         data-glideboard-control="arrow-picker"
         aria-label="Arrow"
         aria-expanded={isOpen}
-        title={`Connector (${currentArrowTool.label})`}
+        title={withShortcut('Arrow', 'arrow')}
         onClick={onToggle}
         style={{
           ...buttonStyle,
@@ -385,7 +386,7 @@ function ArrowPickerButton({
                 key={tool.id}
                 id={controller.domId(`arrow-option-${tool.preset}`)}
                 data-glideboard-arrow-option={tool.preset}
-                title={tool.shortcut ? `${tool.label} (${tool.shortcut})` : tool.label}
+                title={tool.shortcut ? withShortcut(tool.label, tool.shortcut) : tool.label}
                 aria-label={tool.label}
                 onClick={() => onSelectArrow(tool.preset)}
                 style={{
@@ -526,7 +527,7 @@ export function Toolbar({
           data-isactive={eraserActive}
           aria-label="Eraser" aria-expanded={eraserPicker !== null}
           aria-controls={eraserPicker ? controller.domId('eraser-picker') : undefined}
-          title="Eraser (X)" onClick={toggleEraserPicker}
+          title={withShortcut('Eraser', 'eraser')} onClick={toggleEraserPicker}
           style={{ ...buttonStyle, color: eraserActive ? wbTheme.accentText : wbTheme.textSoft }}>
           {eraserTool === 'eraser' ? <LuEraser size={16} />
             : <EraserIcon partial={eraserTool === 'partial-eraser'} area={eraserTool === 'area-eraser'} />}
@@ -579,15 +580,15 @@ export function Toolbar({
     <>
       {!readOnly ? <ToolButton tool={{ id: 'import-image', label: 'Import image', icon: FiImage }} active={false} onClick={event => onRequestAssetImport?.(event.currentTarget)} /> : null}
       {!readOnly ? separator : null}
-      {!readOnly ? <ToolButton tool={{ id: 'undo', label: 'Undo', shortcut: '⌘Z', icon: FiRotateCcw }} active={false} onClick={() => editor.undo()} /> : null}
-      {!readOnly ? <ToolButton tool={{ id: 'redo', label: 'Redo', shortcut: '⌘⇧Z', icon: FiRotateCw }} active={false} onClick={() => editor.redo()} /> : null}
+      {!readOnly ? <ToolButton tool={{ id: 'undo', label: 'Undo', shortcut: 'undo', icon: FiRotateCcw }} active={false} onClick={() => editor.undo()} /> : null}
+      {!readOnly ? <ToolButton tool={{ id: 'redo', label: 'Redo', shortcut: 'redo', icon: FiRotateCw }} active={false} onClick={() => editor.redo()} /> : null}
       {!readOnly && <>
-        <ToolButton tool={{ id: 'copy', label: 'Copy', icon: FiCopy }} active={false}
+        <ToolButton tool={{ id: 'copy', label: 'Copy', shortcut: 'copy', icon: FiCopy }} active={false}
           disabled={!canActOnSelection} onClick={() => {
             if (onCopy) onCopy(selectedIds);
             else editor.copy(selectedIds);
           }} />
-        <ToolButton tool={{ id: 'delete', label: 'Delete', icon: FiTrash2 }} active={false}
+        <ToolButton tool={{ id: 'delete', label: 'Delete', shortcut: 'delete', icon: FiTrash2 }} active={false}
           disabled={!canDelete} onClick={() => editor.deleteShapes(selectedIds)} />
       </>}
       {assetsAvailable ? <ToolButton tool={{ id: 'assets', label: 'Assets', icon: FiGrid }} active={assetsOpen} onClick={() => onToggleAssets?.()} /> : null}
@@ -695,8 +696,8 @@ export function Toolbar({
           {ERASER_MODES.map(mode => (
             <button key={mode.id} type="button" className="glideboard-toolbar-button"
               aria-label={mode.label}
-              title={`${mode.label} (${mode.shortcut})`}
-              aria-keyshortcuts={mode.id === 'eraser' ? 'X' : undefined}
+              title={withShortcut(mode.label, mode.shortcut)}
+              aria-keyshortcuts={mode.id === 'eraser' ? 'E' : undefined}
               data-isactive={eraserTool === mode.id} aria-pressed={eraserTool === mode.id}
               autoFocus={eraserTool === mode.id}
               onClick={() => {

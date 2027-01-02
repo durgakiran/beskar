@@ -5,7 +5,7 @@ import { useGlideboardController } from './GlideboardContext.js';
 import { PositionSizeBar, StylePanel } from './StylePanel.js';
 import { wbTheme } from './theme.js';
 import { Toolbar } from './Toolbar.js';
-import { ZoomWidget, fitToScreen, stepZoom } from './ZoomWidget.js';
+import { ZoomWidget, fitToScreen, stepZoom, resetZoom } from './ZoomWidget.js';
 import { useSignalValue } from './useSignalValue.js';
 import { CollaborationCursors } from './CollaborationCursors.js';
 import { LayersPanel } from './LayersPanel.js';
@@ -25,28 +25,12 @@ import { ShapeLibraryPicker, ShapeLibraryTrigger } from './ShapeLibraryPicker.js
 import { useShapeLibraryPlacement } from './ShapeLibraryPlacement.js';
 import { AssetPlacementStatus } from './AssetPlacementStatus.js';
 import { getShortcutEventPath, shouldIgnoreGlideboardShortcuts } from './shortcut-guards.js';
+import { GLIDEBOARD_SHORTCUTS, matchShortcut, type Shortcut } from './shortcuts.js';
 import { PageTabs } from './PageTabs.js';
-
-const TOOL_KEYS: Record<string, string> = {
-  v: 'select',
-  h: 'hand',
-  r: 'box',
-  e: 'ellipse',
-  t: 'text',
-  s: 'sticky-note',
-  d: 'draw',
-  p: 'pencil',
-  m: 'highlighter',
-  a: 'arrow',
-  f: 'frame',
-};
 
 // Keep page support in the document model while the page navigation UI is deferred.
 const PAGE_TABS_ENABLED = false;
 const ERASER_SEQUENCE_DELAY = 1500;
-const ERASER_SHORTCUTS = new Map([
-  ['1', 'whole-stroke-eraser'], ['2', 'partial-eraser'], ['3', 'area-eraser'],
-]);
 
 export function WhiteboardApp({
   assetLibraryProvider,
@@ -311,120 +295,92 @@ export function WhiteboardApp({
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    const eraserSequenceStarted = Date.now() < eraserSequenceUntil.current;
+    const eraserStarted = Date.now() < eraserSequenceUntil.current && editor.currentToolId.peek() === 'eraser';
     eraserSequenceUntil.current = 0;
     if (shouldIgnoreGlideboardShortcuts(event)) return;
     if (editor.editingShapeId.peek()) return;
+    const shortcut: Shortcut | undefined = matchShortcut(event, GLIDEBOARD_SHORTCUTS, eraserStarted ? 'E' : '');
+    if (!shortcut || (readOnly && !shortcut.view)) return;
 
-    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
-      if (event.key === '=' || event.key === '+' || event.key === '-') {
-        event.preventDefault();
-        stepZoom(controller, event.key === '-' ? -1 : 1);
-        return;
-      }
+    if (shortcut.tool) {
+      event.preventDefault();
+      if (shortcut.tool === 'eraser') eraserSequenceUntil.current = Date.now() + ERASER_SEQUENCE_DELAY;
+      if (!event.repeat) controller.setCurrentTool(shortcut.tool);
+      return;
     }
 
-    if (!readOnly) {
-      const key = event.key.toLowerCase();
-      const unmodified = !event.metaKey && !event.ctrlKey && !event.altKey;
-      if (unmodified && !event.shiftKey) {
-        if (key === 'x') {
-          event.preventDefault();
-          eraserSequenceUntil.current = Date.now() + ERASER_SEQUENCE_DELAY;
-          if (!event.repeat) controller.setCurrentTool('eraser');
-          return;
-        }
-        const eraserMode = ERASER_SHORTCUTS.get(key);
-        if (eraserSequenceStarted && editor.currentToolId.peek() === 'eraser' && eraserMode) {
-          event.preventDefault();
-          controller.setCurrentTool(eraserMode);
-          return;
-        }
-      }
-      const toolId = TOOL_KEYS[key];
-      if (toolId && unmodified) {
-        editor.setCurrentTool(toolId);
-        return;
-      }
-
-      if ((event.key === 'Delete' || event.key === 'Backspace') && !event.metaKey) {
-        const ids = editor.getSelectedShapeIds();
-        if (ids.length > 0) {
-          event.preventDefault();
-          editor.batch('Delete Shapes', () => editor.deleteShapes(ids));
-        }
-      }
-
-      if (event.key.startsWith('Arrow')) {
-        const ids = editor.getSelectedShapeIds();
-        if (ids.length > 0) {
-          event.preventDefault();
-          const amount = event.shiftKey ? 10 : 1;
-          const delta = event.key === 'ArrowLeft' ? { x: -amount, y: 0 }
-            : event.key === 'ArrowRight' ? { x: amount, y: 0 }
-            : event.key === 'ArrowUp' ? { x: 0, y: -amount }
-            : { x: 0, y: amount };
-          editor.nudgeShapes(ids, delta);
-        }
-      }
-
-      if (event.metaKey || event.ctrlKey) {
-        const ids = editor.getSelectedShapeIds();
-        if (event.key.toLowerCase() === 'a') {
-          event.preventDefault();
-          editor.selectAll();
-        } else if (event.key === 'c' && ids.length > 0) {
-          event.preventDefault();
-          copyPortableSelection(ids);
-        } else if (event.key === 'x' && ids.length > 0) {
-          event.preventDefault();
-          let portableWrite = Promise.resolve();
-          editor.batch('Cut Shapes', () => {
-            editor.copy([...ids]);
-            portableWrite = writePortableSelection(ids);
-            editor.deleteShapes(ids);
-          });
-          void portableWrite.catch(error => {
-            console.warn('[Glideboard] Unable to write portable clipboard data', error);
-          });
-        } else if (event.key === 'd' && ids.length > 0) {
-          event.preventDefault();
-          editor.duplicateShapes(ids, { x: 20, y: 20 });
-        } else if (event.key.toLowerCase() === 'g' && ids.length > 0) {
-          event.preventDefault();
-          if (event.shiftKey) editor.ungroupShapes(ids);
-          else if (editor.canGroupShapes(ids)) editor.groupShapes(ids);
-        } else if (event.key.toLowerCase() === 'l' && ids.length > 0) {
-          event.preventDefault();
-          const lock = !ids.every(id => editor.getShape(id)?.isLocked);
-          editor.setLocked(ids, lock);
-        } else if (event.key.toLowerCase() === 'h' && event.shiftKey && ids.length > 0) {
-          event.preventDefault();
-          const hide = !ids.every(id => editor.getShape(id)?.isHidden);
-          editor.setHidden(ids, hide);
-        } else if (event.key === ']' && ids.length > 0) {
-          event.preventDefault();
-          editor.reorderShapes(ids, event.shiftKey ? 'front' : 'forward');
-        } else if (event.key === '[' && ids.length > 0) {
-          event.preventDefault();
-          editor.reorderShapes(ids, event.shiftKey ? 'back' : 'backward');
-        }
-      }
-
-      if (event.key === 'Escape') {
+    const ids = editor.getSelectedShapeIds();
+    switch (shortcut.id) {
+      case 'zoom-in': stepZoom(controller, 1); break;
+      case 'zoom-out': stepZoom(controller, -1); break;
+      case 'zoom-reset': resetZoom(controller); break;
+      case 'fit': fitToScreen(controller); break;
+      case 'undo': editor.undo(); break;
+      case 'redo': editor.redo(); break;
+      case 'select-all': editor.selectAll(); break;
+      case 'deselect':
         editor.setCurrentTool('select');
         editor.setSelectedShapeIds([]);
-      }
-
-      if (!readOnly && event.key === 'z' && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        if (event.shiftKey) editor.redo();
-        else editor.undo();
-      }
+        return;
+      default:
+        if (ids.length === 0 || !editSelection(shortcut.id, ids, event)) return;
     }
+    event.preventDefault();
+  };
 
-    if (event.key === '1' && event.shiftKey) {
-      fitToScreen(controller);
+  /** Returns whether the key did something, so that the browser should leave it alone. */
+  const editSelection = (action: string, ids: ShapeId[], event: React.KeyboardEvent): boolean => {
+    switch (action) {
+      case 'delete':
+        editor.batch('Delete Shapes', () => editor.deleteShapes(ids));
+        return true;
+      case 'nudge':
+      case 'nudge-far': {
+        const amount = action === 'nudge' ? 1 : 10;
+        editor.nudgeShapes(ids, event.key === 'ArrowLeft' ? { x: -amount, y: 0 }
+          : event.key === 'ArrowRight' ? { x: amount, y: 0 }
+          : event.key === 'ArrowUp' ? { x: 0, y: -amount }
+          : { x: 0, y: amount });
+        return true;
+      }
+      case 'copy':
+        copyPortableSelection(ids);
+        return true;
+      case 'cut': {
+        let portableWrite = Promise.resolve();
+        editor.batch('Cut Shapes', () => {
+          editor.copy([...ids]);
+          portableWrite = writePortableSelection(ids);
+          editor.deleteShapes(ids);
+        });
+        void portableWrite.catch(error => {
+          console.warn('[Glideboard] Unable to write portable clipboard data', error);
+        });
+        return true;
+      }
+      case 'duplicate': editor.duplicateShapes(ids, { x: 20, y: 20 }); return true;
+      case 'group':
+        if (editor.canGroupShapes(ids)) editor.groupShapes(ids);
+        return true;
+      case 'ungroup': editor.ungroupShapes(ids); return true;
+      case 'lock': editor.setLocked(ids, !ids.every(id => editor.getShape(id)?.isLocked)); return true;
+      case 'hide': editor.setHidden(ids, !ids.every(id => editor.getShape(id)?.isHidden)); return true;
+      case 'front':
+      case 'forward':
+      case 'backward':
+      case 'back': editor.reorderShapes(ids, action); return true;
+      case 'edit-text': {
+        // On a button, Enter presses that button.
+        if ((event.target as Element).closest('button, a, [role="menu"]')) return false;
+        // The same as a double-click in the middle of the shape.
+        const shape = ids.length === 1 ? editor.getShape(ids[0]!) : undefined;
+        if (!shape || editor.currentToolId.peek() !== 'select' || editor.isShapeEffectivelyLocked(ids[0]!)) return false;
+        const { minX, minY, maxX, maxY } = editor.getShapeWorldBounds(shape);
+        editor.dispatchEvent({ type: 'doubleClick', point: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, shapeId: ids[0]! });
+        return editor.editingShapeId.peek() !== null;
+      }
+      // The browser's own paste event follows.
+      default: return false;
     }
   };
 

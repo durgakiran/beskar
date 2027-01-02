@@ -1,3 +1,5 @@
+export { GLIDEBOARD_SHORTCUTS, matchShortcut, shortcutCaps, shortcutText } from './shortcuts.js';
+export type { Shortcut } from './shortcuts.js';
 export { Glideboard } from './Glideboard.js';
 export { GlideboardController } from './GlideboardController.js';
 export type { GlideboardPreferences } from './boardPreferences.js';
