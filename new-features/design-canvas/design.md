@@ -8,6 +8,45 @@ A new page type, **Design**, for designing app and web screens on a canvas. Peop
 
 *Mockup of the editor. The source is [mockup.html](mockup.html).*
 
+## Place in the wider product
+
+Teddox will be a hosted product where AI agents help across the software development cycle. An orchestrator agent coordinates the work, and a dashboard brings documents, whiteboards, designs and tickets together. **The goal is that people understand what is being built and why**, and can step in at any point.
+
+In that product, a design page is where a person can see and correct an agent's intent *before* it becomes code. A wrong screen is quicker to spot and cheaper to fix than a wrong pull request.
+
+```mermaid
+flowchart LR
+    Brief[Document: what and why] --> Sketch[Whiteboard: explore]
+    Sketch --> Design[Design: what people will see]
+    Design --> Approve{Person approves}
+    Approve -->|asks for changes| Design
+    Approve --> Build[Agents build the approved revision]
+    Build --> Compare[Built screen compared with design]
+    Compare --> Dash[Dashboard]
+    Approve --> Dash
+```
+
+What this requires of Design:
+
+- **Every agent change says why.** A write includes a one-sentence reason and the ticket it serves. Both appear beside the change.
+- **Changes are shown visually.** Review shows before and after on the canvas, with a short plain-language summary. People shouldn't have to read a list of properties.
+- **Approval applies to an exact revision.** Agents build only from an approved revision. Later edits show as "changed since approval".
+- **Agents can ask.** When a choice belongs to a person, the agent places the options side by side and asks. The question and the answer stay with the design.
+- **The result is checked.** After the build, a screenshot of the real screen is compared with the approved design, and differences are shown to a person.
+
+### Shared across all tools
+
+The dashboard can only give one clear picture if every tool records work in the same way. These four belong to the platform, and Design is simply their first user:
+
+| Shared record | Contents |
+| --- | --- |
+| **Change set** | Who or which agent, why, which ticket, before and after revisions, kept or undone |
+| **Approval** | Person, page, exact revision, time, note |
+| **Question** | Asking agent, options, who should answer, the answer |
+| **Link** | Connects tickets, documents, designs, pull requests and builds |
+
+The dashboard reads these records. It should open with what needs a person's decision, then what changed and why, then what is at risk. A feed of raw agent activity would be complete but would not help anyone understand. The dashboard needs its own design document.
+
 ## Decisions to confirm
 
 | Question | Recommendation |
@@ -16,7 +55,8 @@ A new page type, **Design**, for designing app and web screens on a canvas. Peop
 | What is the source of truth: layers or HTML? | Layers. HTML-like markup is how agents read and write them. |
 | Build on Glideboard or Glideline? | Glideline as the engine. A new `glidedesign` package supplies the UI and reuses Glideboard's canvas host. |
 | New storage tables? | No. Reuse the whiteboard v2 draft, checkpoint, publish and history tables. |
-| How does the harness connect? | Through an MCP server that works on saved documents, with no browser tab needed. |
+| How do agents connect? | Through one Teddox MCP server covering all tools. Design is a module in it, and no browser tab is needed. |
+| Who do agents act as? | Themselves. Each agent has its own identity, and records the person or orchestrator it works for. |
 
 ### Why a separate page type
 
@@ -57,6 +97,9 @@ I checked these in the current code. They are the real cost of the feature.
 6. **Publishing rejects unknown content.** `server/whiteboard-runtime/extract-assets.mjs` allows a fixed list of shape types and record kinds. Without an update, a design would save normally and then fail to publish.
 7. **Page type is inferred from storage.** Several queries report any page with a whiteboard row as `'whiteboard'` (`server/editor/queries.go`, `server/space/queries.go`). They must trust `core.page.type` for designs.
 8. **Server-side edits arrive slowly.** Browsers sync peer to peer and check the server every 60 seconds (`WhiteboardEditorV2.tsx:327`). An agent saving through the API could take up to a minute to appear.
+
+9. **Comments belong to documents.** `core.comment_threads` refers to a `document_id`. Comments on a design layer need a broader target.
+10. **Tickets have tables but no API.** `project.projects`, `project.tickets` and `project.ticket_links` exist in the database, with no server routes or UI. Linking a design to a ticket depends on that work.
 
 ## Document model
 
@@ -139,9 +182,10 @@ ui             DesignEditor route and a thin page wrapper
 - Add `/api/v2/editor/space/{spaceId}/design/...` routes using the existing handlers. Each route checks the page type, so neither editor can open the other's pages.
 - Fix the type inference in item 7, including space counts and the page tree that currently skips whiteboards.
 - Extend the publish validator with the new layer types and `token`. `design-image` uses the same `assetId` rules as `raster-image`.
-- Permissions don't change. Designs use the existing page `view`, `edit` and `add_comment`.
+- Page permissions stay as they are. Designs use the existing page `view`, `edit` and `add_comment`.
+- Approving is a new permission that only people can hold, so an agent can never approve its own work.
 
-## Agents and your harness
+## Agents
 
 ### Markup instead of many small calls
 
@@ -170,21 +214,23 @@ The parser accepts only this vocabulary. Scripts, event handlers, external URLs 
 | `write_design` | Add a screen, or replace or extend a layer, from markup |
 | `edit_design` | Apply small property changes by layer ID |
 | `get_tokens`, `set_tokens` | Read or change tokens |
-| `get_handoff` | Return everything needed to build a screen |
+| `get_handoff` | Return everything needed to build an approved screen |
+| `ask_person` | Ask a question with options. Shared by all tools. |
+| `request_approval` | Ask a person to approve a revision. Shared by all tools. |
 
-Every write returns the changed layer IDs, the new revision and **warnings**: overflowing text, clipped content, low contrast, values that match no token. Together with a screenshot, these let an agent check its own work.
+Every write takes a reason and, when there is one, a ticket. It returns the changed layer IDs, the new revision and **warnings**: overflowing text, clipped content, low contrast, values that match no token. Together with a screenshot, these let an agent check its own work.
 
-`get_handoff` returns markup, resolved tokens, asset downloads, component names and a screenshot at a fixed revision. A later mapping from design components to source files, such as `Button` to `ui/app/components/Button.tsx`, would let your harness reuse existing components.
+`get_handoff` returns markup, resolved tokens, asset downloads, component names and a screenshot at the approved revision. A later mapping from design components to source files, such as `Button` to `ui/app/components/Button.tsx`, would let agents reuse the customer's existing components.
 
 ### How an agent edit reaches the canvas
 
 ```mermaid
 sequenceDiagram
-    participant H as Your harness
-    participant W as Design worker (MCP)
+    participant H as Agent
+    participant W as Design worker
     participant S as Teddox API
     participant B as Open editors
-    H->>W: write_design(markup, baseRevision)
+    H->>W: write_design(markup, baseRevision, reason, ticket)
     W->>S: Load latest draft
     W->>W: Parse, validate, apply, check
     W->>S: Save checkpoint (idempotent)
@@ -193,9 +239,10 @@ sequenceDiagram
     W-->>H: Layer IDs, revision, warnings
 ```
 
-- **Design worker:** a small Node service holding the MCP server. It runs headless Chromium with the same renderer, for identical fonts and screenshots. It is a separate container, so the Go API stays light.
+- **Design worker:** a small Node service behind the Teddox MCP server. It runs headless Chromium with the same renderer, for identical fonts and screenshots. It is a separate container, so the Go API stays light.
 - **Live updates:** after each checkpoint, the API sends a notice through the signaling server and browsers sync at once. The 60-second check remains as a fallback. Whiteboards benefit too.
-- **Identity:** the harness signs in through Zitadel as the user, using its own client ID in `ZITADEL_BEARER_CLIENT_IDS`. Normal page permissions apply, and edits show as "Agent, for Kiran".
+- **Identity:** each agent is a Zitadel service account, added to a space with a role like any member. Edits show as "Design agent, for Kiran". Agents keep working when the person is offline, and one agent's access can be removed without affecting anyone else. Today's bearer login expects an existing Teddox user, so agent accounts need a registration step.
+- **Isolation:** because this is hosted, each render job runs in a fresh browser context with no outside network access, and with limits on time, memory and number of jobs per customer.
 - **Conflicts:** if the target layer changed since `baseRevision`, the write is refused and the current markup returned. Changes elsewhere merge.
 - **Review:** each agent write is a change set that a person can keep or undo as a whole. Undo restores only properties still holding the agent's value, so later manual edits survive.
 - **Limits:** agents can't publish or delete pages. Text inside a design is passed to models as data and never as instructions.
@@ -209,11 +256,11 @@ Each phase ends with something usable.
 | **0. Prove it** | Throwaway tests of Yoga text wrapping and nested rendering | Wrapping matches Chromium, Safari and Firefox on a sample set. Dragging stays smooth with 20 screens of 100 layers. |
 | **1. Draw screens** | Page type, host extraction, frames, text, images, exact styles, inspector, live notices | Two people can design, publish and reopen a screen. Whiteboard tests still pass. |
 | **2. Real layout** | Row and column layout, tokens, PNG and HTML export | Resizing a screen reflows it, and exported HTML matches the canvas. |
-| **3. Harness** | Markup, design worker, MCP tools, change sets, handoff | Your harness creates a screen, a person adjusts it, and the harness builds it in code. |
-| **4. Systems** | Components, instances, overrides, shared libraries, code mapping | Editing a main component updates every instance. |
+| **3. Agents and review** | Markup, design worker, MCP tools, agent accounts, and the shared change sets, approvals, questions and links | An agent creates a screen for a ticket. A person sees why, adjusts and approves it. Another agent builds that exact revision. |
+| **4. Systems** | Components, instances, overrides, shared libraries, code mapping, comparing builds with designs | Editing a main component updates every instance, and a mismatched build is flagged. |
 | **5. In-app agent** | Prompt bar, Turn into design, clickable preview | A person can do all of this without leaving Teddox. |
 
-The harness comes before components because it is what sets this apart from Figma, and it tests the model early. Phase 3 needs phase 2: without auto layout, agents would be guessing coordinates.
+Agents and review come before components because they are what sets this apart from Figma, and they test the model early. This phase also needs the ticket API (item 10), which can be built in parallel with phases 1 and 2. Phase 3 needs phase 2: without auto layout, agents would be guessing coordinates.
 
 **Not planned for now:** boolean shapes and a full vector pen, animation timelines, plugins, Figma import, CSS grid, and running arbitrary HTML or JavaScript inside a design.
 
@@ -225,9 +272,11 @@ The harness comes before components because it is what sets this apart from Figm
 | Host extraction breaks whiteboards | Separate behavior-neutral change, covered by existing unit and Playwright tests |
 | Older clients meet new records | A type check on every route, plus the existing handling of unavailable shapes |
 | Scope grows toward all of Figma | Accept only features with a clear CSS equivalent |
+| People approve without really looking, because there is too much to review | Group changes by ticket, summarize them in plain words, and ask only for decisions that matter |
 
 ## Open questions
 
-1. **What is your harness?** If it speaks MCP, phase 3 fits as written. If not, the same tools can be offered over HTTP.
-2. **What gets designed first?** The mockup assumes mobile and web app screens. Slides or marketing graphics would move export and free placement ahead of auto layout.
-3. **Should designs target your own components?** If the main use is designing Teddox itself, code mapping should move from phase 4 to phase 3.
+1. **Which decisions always need a person?** I suggest approving designs before code is written, and any change to an approved design. Everything else proceeds and stays easy to undo.
+2. **Who reads the dashboard first?** An engineer, a product manager and a founder need different levels of detail. This design assumes someone who knows the product but may not read code.
+3. **Where do the orchestrator and coding agents run?** If Teddox hosts them, it also needs code access, secrets and run logs. If customers bring their own, MCP is the boundary.
+4. **What gets designed first?** The mockup assumes mobile and web app screens.
