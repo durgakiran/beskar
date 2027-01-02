@@ -104,7 +104,7 @@ describe('Toolbar Phase 3 asset surfaces', () => {
       render(<GlideboardProvider controller={controller}><Toolbar /></GlideboardProvider>);
 
       expect(screen.getByTitle('Select (V)').getAttribute('data-isactive')).toBe('true');
-      expect(screen.getByTitle('Connector (Arrow)')).toBeTruthy();
+      expect(screen.getByTitle('Arrow (A)')).toBeTruthy();
     } finally {
       await controller.dispose();
     }

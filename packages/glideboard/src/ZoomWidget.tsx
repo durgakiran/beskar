@@ -1,6 +1,7 @@
 import React from 'react';
 import type { GlideboardController } from './GlideboardController.js';
 import { useGlideboardController } from './GlideboardContext.js';
+import { withShortcut } from './shortcuts.js';
 import { wbTheme } from './theme.js';
 import { useSignalValue } from './useSignalValue.js';
 
@@ -87,14 +88,14 @@ export function stepZoom(controller: GlideboardController, direction: 1 | -1): v
   zoomToward(controller, Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom)));
 }
 
+export const resetZoom = (controller: GlideboardController): void => zoomToward(controller, 1);
+
 export function ZoomWidget() {
   const controller = useGlideboardController();
   const editor = controller.editor;
   const camera = useSignalValue(editor.camera.signal)!;
   const zoom = camera?.z ?? 1;
   const pct = Math.round(zoom * 100);
-
-  const reset = () => zoomToward(controller, 1);
 
   return (
     <div
@@ -115,24 +116,24 @@ export function ZoomWidget() {
         boxShadow: wbTheme.statusShadow,
       }}
     >
-      <button id={controller.domId('fit')} data-glideboard-control="fit" title="Fit to screen (⇧1)" onClick={() => fitToScreen(controller)} style={buttonStyle}>
+      <button id={controller.domId('fit')} data-glideboard-control="fit" title={withShortcut('Fit to screen', 'fit')} onClick={() => fitToScreen(controller)} style={buttonStyle}>
         ⊞
       </button>
       <div style={{ width: 1, height: 24, background: wbTheme.border, margin: '0 2px' }} />
       <button id={controller.domId('zoom-out')} data-glideboard-control="zoom-out"
-        aria-label="Zoom out" aria-keyshortcuts="Meta+- Control+-" title="Zoom out (Cmd/Ctrl + -)"
+        aria-label="Zoom out" aria-keyshortcuts="Meta+- Control+-" title={withShortcut('Zoom out', 'zoom-out')}
         onClick={() => stepZoom(controller, -1)} style={buttonStyle}>−</button>
       <button
         id={controller.domId('zoom-pct')}
         data-glideboard-control="zoom-pct"
-        title="Reset zoom (1)"
-        onClick={reset}
+        title={withShortcut('Zoom to 100%', 'zoom-reset')}
+        onClick={() => resetZoom(controller)}
         style={{ ...buttonStyle, width: 56, fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontWeight: 600, color: wbTheme.text }}
       >
         {pct}%
       </button>
       <button id={controller.domId('zoom-in')} data-glideboard-control="zoom-in"
-        aria-label="Zoom in" aria-keyshortcuts="Meta+= Control+=" title="Zoom in (Cmd/Ctrl + =)"
+        aria-label="Zoom in" aria-keyshortcuts="Meta+= Control+=" title={withShortcut('Zoom in', 'zoom-in')}
         onClick={() => stepZoom(controller, 1)} style={buttonStyle}>+</button>
     </div>
   );

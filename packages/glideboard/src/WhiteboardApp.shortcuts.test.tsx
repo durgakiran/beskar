@@ -117,7 +117,7 @@ describe('WhiteboardApp shortcut boundaries', () => {
     }
   });
 
-  it('shows fixed eraser shortcuts and accepts X followed by the mode number', async () => {
+  it('shows the eraser shortcuts and still accepts X followed by the mode number', async () => {
     const controller = new GlideboardController({ sessionKey: 'last-eraser-mode' });
     try {
       const view = render(
@@ -132,8 +132,8 @@ describe('WhiteboardApp shortcut boundaries', () => {
       expect(view.getByRole('group', { name: 'Eraser modes' }).textContent).toBe('');
       const allElements = view.getByRole('button', { name: 'All elements' });
       expect(allElements.getAttribute('aria-pressed')).toBe('true');
-      expect(allElements.getAttribute('title')).toBe('All elements (X)');
-      expect(view.getByRole('button', { name: 'Whole stroke' }).getAttribute('title')).toBe('Whole stroke (X1)');
+      expect(allElements.getAttribute('title')).toBe('All elements (E)');
+      expect(view.getByRole('button', { name: 'Whole stroke' }).getAttribute('title')).toBe('Whole stroke (E then 1)');
       expect(controller.editor.currentToolId.peek()).toBe('eraser');
       fireEvent.click(view.getByRole('button', { name: 'Partial stroke' }));
       expect(view.queryByRole('group', { name: 'Eraser modes' })).toBeNull();
@@ -142,7 +142,7 @@ describe('WhiteboardApp shortcut boundaries', () => {
       fireEvent.click(trigger);
       const partial = view.getByRole('button', { name: 'Partial stroke' });
       expect(partial.getAttribute('aria-pressed')).toBe('true');
-      expect(partial.getAttribute('title')).toBe('Partial stroke (X2)');
+      expect(partial.getAttribute('title')).toBe('Partial stroke (E then 2)');
       fireEvent.click(trigger);
       fireEvent.keyDown(app, { key: 'x' });
       expect(controller.editor.currentToolId.peek()).toBe('eraser');
@@ -159,10 +159,40 @@ describe('WhiteboardApp shortcut boundaries', () => {
       fireEvent.keyDown(app, { key: 'v' });
       fireEvent.click(trigger);
       const area = view.getByRole('button', { name: 'Erase area' });
-      expect(area.getAttribute('title')).toBe('Erase area (X3)');
+      expect(area.getAttribute('title')).toBe('Erase area (E then 3)');
       expect(area.getAttribute('aria-pressed')).toBe('true');
       fireEvent.keyDown(app, { key: 'x' });
       expect(controller.editor.currentToolId.peek()).toBe('eraser');
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('edits text with Enter, resets the zoom with Ctrl+0, and only moves the view on a read-only board', async () => {
+    const controller = new GlideboardController({ sessionKey: 'enter-shortcut' });
+    const { editor } = controller;
+    try {
+      const view = render(<GlideboardProvider controller={controller}><WhiteboardApp /></GlideboardProvider>);
+      const app = () => view.container.querySelector('[data-glideboard-role="app"]')!;
+      const box = editor.createShape({ type: 'box', x: 10, y: 10 });
+      editor.setCurrentTool('select');
+      editor.setSelectedShapeIds([box]);
+      fireEvent.keyDown(app(), { key: 'Enter' });
+      expect(editor.editingShapeId.peek()).toBe(box);
+      editor.stopEditing();
+      fireEvent.keyDown(view.getByRole('button', { name: 'Hand' }), { key: 'Enter' });
+      expect(editor.editingShapeId.peek()).toBeNull();
+
+      fireEvent.keyDown(app(), { key: '-', ctrlKey: true });
+      expect(editor.camera.getCamera().z).not.toBe(1);
+      fireEvent.keyDown(app(), { key: '0', ctrlKey: true });
+      expect(editor.camera.getCamera().z).toBe(1);
+
+      act(() => controller.setReadOnly(true));
+      fireEvent.keyDown(app(), { key: 'r' });
+      expect(editor.currentToolId.peek()).toBe('hand');
+      fireEvent.keyDown(app(), { key: '-', ctrlKey: true });
+      expect(editor.camera.getCamera().z).not.toBe(1);
     } finally {
       await controller.dispose();
     }
@@ -438,7 +468,7 @@ describe('WhiteboardApp shortcut boundaries', () => {
       );
       const app = view.container.querySelector<HTMLElement>('[data-glideboard-role="app"]')!;
 
-      for (const [key, tool] of Object.entries({ v: 'select', h: 'hand', r: 'box', e: 'ellipse', t: 'text', s: 'sticky-note', d: 'draw', x: 'eraser', a: 'arrow', f: 'frame' })) {
+      for (const [key, tool] of Object.entries({ v: 'select', h: 'hand', r: 'box', o: 'ellipse', l: 'line', n: 'sticky-note', e: 'eraser', D: 'draw', t: 'text', s: 'sticky-note', d: 'draw', x: 'eraser', a: 'arrow', f: 'frame' })) {
         fireEvent.keyDown(app, { key });
         expect(methods.setCurrentTool).toHaveBeenLastCalledWith(tool);
       }
@@ -458,7 +488,7 @@ describe('WhiteboardApp shortcut boundaries', () => {
         { key: 'd', method: methods.duplicateShapes },
         { key: 'g', method: methods.groupShapes },
         { key: 'g', shiftKey: true, method: methods.ungroupShapes },
-        { key: 'l', method: methods.setLocked },
+        { key: 'l', shiftKey: true, method: methods.setLocked },
         { key: 'h', shiftKey: true, method: methods.setHidden },
         { key: ']', method: methods.reorderShapes },
         { key: ']', shiftKey: true, method: methods.reorderShapes },
